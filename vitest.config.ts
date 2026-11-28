@@ -11,6 +11,7 @@ export default defineConfig({
     pool: "forks",
     fileParallelism: false,
     include: ["tests/server/**/*.test.ts"],
+    globalSetup: ["tests/server/global-setup.ts"],
     setupFiles: ["tests/server/setup.ts"],
     env: loadEnv("test", process.cwd(), ""),
     testTimeout: 20_000,
