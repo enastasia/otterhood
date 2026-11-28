@@ -1,0 +1,374 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum CommunityAccess {
+  OPEN
+  INVITE
+}
+
+enum CommunityRole {
+  OWNER
+  MEMBER
+}
+
+enum Frequency {
+  WEEKLY
+  MONTHLY
+}
+
+enum EventFormat {
+  OFFLINE
+  ONLINE
+}
+
+enum ConfirmationMode {
+  AUTO
+  MANUAL
+}
+
+enum EventStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  PENDING
+  WAITLISTED
+  AWAITING_PAYMENT
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum CancelReason {
+  USER_LEFT
+  REMOVED_BY_ORGANIZER
+  EVENT_CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  FAILED
+}
+
+enum ComplaintTarget {
+  EVENT
+  USER
+}
+
+enum ComplaintStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum AdminActionType {
+  HIDE_EVENT
+  BLOCK_USER
+  DISMISS_COMPLAINT
+}
+
+model User {
+  id            String     @id @default(cuid())
+  name          String
+  firstName     String
+  lastName      String
+  email         String     @unique
+  emailVerified Boolean    @default(false)
+  phone         String?
+  telegram      String?
+  image         String?
+  role          Role       @default(USER)
+  status        UserStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+
+  sessions           Session[]
+  accounts           Account[]
+  interests          UserInterest[]
+  ownedCommunities   Community[]
+  memberships        CommunityMember[]
+  series             Series[]
+  organizedEvents    Event[]           @relation("EventOrganizer")
+  applications       Application[]
+  attendanceMarks    Attendance[]      @relation("AttendanceMarkedBy")
+  notifications      Notification[]
+  complaintsFiled    Complaint[]       @relation("ComplaintReporter")
+  complaintsAgainst  Complaint[]       @relation("ComplaintTargetUser")
+  complaintsResolved Complaint[]       @relation("ComplaintResolver")
+  adminActions       AdminAction[]     @relation("AdminActionAdmin")
+  adminActionsOn     AdminAction[]     @relation("AdminActionUser")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+}
+
+model UserInterest {
+  userId     String
+  categoryId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, categoryId])
+}
+
+model Category {
+  id        String @id @default(cuid())
+  slug      String @unique
+  name      String
+  fields    Json   @default("[]")
+  sortOrder Int    @default(0)
+
+  interests   UserInterest[]
+  communities Community[]
+  events      Event[]
+}
+
+model Community {
+  id          String          @id @default(cuid())
+  ownerId     String
+  name        String
+  description String
+  categoryId  String
+  coverUrl    String?
+  access      CommunityAccess @default(OPEN)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+
+  owner    User              @relation(fields: [ownerId], references: [id])
+  category Category          @relation(fields: [categoryId], references: [id])
+  members  CommunityMember[]
+  events   Event[]
+
+  @@index([categoryId])
+}
+
+model CommunityMember {
+  communityId String
+  userId      String
+  role        CommunityRole @default(MEMBER)
+  joinedAt    DateTime      @default(now()) @db.Timestamptz(3)
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
+  @@index([userId])
+}
+
+model Series {
+  id          String    @id @default(cuid())
+  organizerId String
+  frequency   Frequency
+  interval    Int       @default(1)
+  count       Int
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  organizer User    @relation(fields: [organizerId], references: [id])
+  events    Event[]
+}
+
+model Event {
+  id               String           @id @default(cuid())
+  organizerId      String
+  categoryId       String
+  communityId      String?
+  seriesId         String?
+  title            String
+  description      String
+  startsAt         DateTime         @db.Timestamptz(3)
+  endsAt           DateTime?        @db.Timestamptz(3)
+  format           EventFormat
+  city             String?
+  address          String?
+  onlineUrl        String?
+  capacity         Int
+  priceKop         Int              @default(0)
+  confirmationMode ConfirmationMode @default(AUTO)
+  status           EventStatus      @default(ACTIVE)
+  cancelReason     String?
+  categoryFields   Json             @default("{}")
+  previousStartsAt DateTime?        @db.Timestamptz(3)
+  rescheduledAt    DateTime?        @db.Timestamptz(3)
+  hiddenAt         DateTime?        @db.Timestamptz(3)
+  coverUrl         String?
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+
+  organizer     User           @relation("EventOrganizer", fields: [organizerId], references: [id])
+  category      Category       @relation(fields: [categoryId], references: [id])
+  community     Community?     @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  series        Series?        @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  applications  Application[]
+  notifications Notification[]
+  complaints    Complaint[]
+  adminActions  AdminAction[]
+
+  @@index([status, startsAt])
+  @@index([categoryId])
+  @@index([city])
+  @@index([organizerId])
+  @@index([seriesId])
+}
+
+model Application {
+  id                String            @id @default(cuid())
+  eventId           String
+  userId            String
+  status            ApplicationStatus
+  cancelReason      CancelReason?
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  statusChangedAt   DateTime          @default(now()) @db.Timestamptz(3)
+  reconfirmRequired Boolean           @default(false)
+  holdExpiresAt     DateTime?         @db.Timestamptz(3)
+
+  event      Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments   Payment[]
+  attendance Attendance?
+
+  @@unique([eventId, userId])
+  @@index([eventId, status, createdAt])
+  @@index([userId])
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  applicationId String
+  amountKop     Int
+  currency      String        @default("UAH")
+  status        PaymentStatus @default(PENDING)
+  provider      String        @default("mock")
+  providerRef   String        @unique
+  paidAt        DateTime?     @db.Timestamptz(3)
+  refundedAt    DateTime?     @db.Timestamptz(3)
+  refundReason  String?
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+}
+
+model Attendance {
+  id            String   @id @default(cuid())
+  applicationId String   @unique
+  present       Boolean
+  markedAt      DateTime @default(now()) @db.Timestamptz(3)
+  markedById    String
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  markedBy    User        @relation("AttendanceMarkedBy", fields: [markedById], references: [id])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  eventId   String?
+  data      Json      @default("{}")
+  readAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt])
+}
+
+model Complaint {
+  id           String          @id @default(cuid())
+  reporterId   String
+  targetType   ComplaintTarget
+  eventId      String?
+  targetUserId String?
+  reason       String
+  status       ComplaintStatus @default(OPEN)
+  resolution   String?
+  resolvedById String?
+  resolvedAt   DateTime?       @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+
+  reporter     User          @relation("ComplaintReporter", fields: [reporterId], references: [id])
+  event        Event?        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  targetUser   User?         @relation("ComplaintTargetUser", fields: [targetUserId], references: [id], onDelete: Cascade)
+  resolvedBy   User?         @relation("ComplaintResolver", fields: [resolvedById], references: [id])
+  adminActions AdminAction[]
+
+  @@index([status, createdAt])
+}
+
+model AdminAction {
+  id          String          @id @default(cuid())
+  adminId     String
+  action      AdminActionType
+  complaintId String?
+  eventId     String?
+  userId      String?
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+
+  admin     User       @relation("AdminActionAdmin", fields: [adminId], references: [id])
+  complaint Complaint? @relation(fields: [complaintId], references: [id], onDelete: SetNull)
+  event     Event?     @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  user      User?      @relation("AdminActionUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
