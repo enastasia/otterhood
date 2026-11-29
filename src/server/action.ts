@@ -1,4 +1,4 @@
-import { DomainError, errorMessageUk } from "./errors";
+import { DomainError } from "./errors";
 
 export type ActionResult<T> =
   { ok: true; data: T } | { ok: false; error: string };
@@ -12,7 +12,7 @@ export async function runAction<T>(
     return { ok: true, data: await fn() };
   } catch (err) {
     if (err instanceof DomainError) {
-      return { ok: false, error: errorMessageUk(err.code) };
+      return { ok: false, error: err.messageUk };
     }
     console.error(err);
     return { ok: false, error: GENERIC_ERROR_UK };

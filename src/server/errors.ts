@@ -44,8 +44,13 @@ export class DomainError extends Error {
   constructor(
     public readonly code: ErrorCode,
     message?: string,
+    public readonly details: { messageUk?: string } = {},
   ) {
     super(message ?? code);
     this.name = "DomainError";
+  }
+
+  get messageUk(): string {
+    return this.details.messageUk ?? errorMessageUk(this.code);
   }
 }
