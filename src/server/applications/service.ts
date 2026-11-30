@@ -6,10 +6,11 @@ import {
   type Event,
 } from "@/generated/prisma/client";
 import type { CurrentUser } from "../auth";
-import type { Tx } from "../db";
+import { prisma, type Tx } from "../db";
 import { DomainError } from "../errors";
 import { countTaken, withEventLock } from "../events/lock";
 import { notify } from "../notifications/service";
+import { refundIfPaid } from "../payments/service";
 
 const HOLD_MS = 30 * 60_000;
 const ACTIVE: ApplicationStatus[] = [
@@ -150,4 +151,167 @@ export async function join(
     }
     throw err;
   }
+}
+
+export type CancelReasonCode =
+  "USER_LEFT" | "REMOVED_BY_ORGANIZER" | "EVENT_CANCELLED";
+
+export async function cancelApplicationTx(
+  tx: Tx,
+  app: Application,
+  reason: CancelReasonCode,
+  now: Date = new Date(),
+): Promise<void> {
+  await tx.application.update({
+    where: { id: app.id },
+    data: {
+      status: "CANCELLED",
+      cancelReason: reason,
+      statusChangedAt: now,
+      reconfirmRequired: false,
+      holdExpiresAt: null,
+    },
+  });
+  await refundIfPaid(tx, app.id, reason, now);
+}
+
+export async function promoteNext(
+  tx: Tx,
+  event: Event,
+  now: Date = new Date(),
+): Promise<void> {
+  for (;;) {
+    const taken = await countTaken(tx, event.id);
+    const reserved =
+      event.confirmationMode === "MANUAL"
+        ? await tx.application.count({
+            where: { eventId: event.id, status: "PENDING" },
+          })
+        : 0;
+    if (taken + reserved >= event.capacity) return;
+    const next = await tx.application.findFirst({
+      where: { eventId: event.id, status: "WAITLISTED" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    if (!next) return;
+    await allocate(tx, event, next.id, now);
+    await notify(
+      tx,
+      next.userId,
+      "SEAT_FREED",
+      { eventTitle: event.title },
+      event.id,
+    );
+  }
+}
+
+async function withApplication<T>(
+  applicationId: string,
+  fn: (tx: Tx, event: Event, app: Application) => Promise<T>,
+): Promise<T> {
+  const found = await prisma.application.findUnique({
+    where: { id: applicationId },
+    select: { eventId: true },
+  });
+  if (!found) throw new DomainError("NOT_FOUND");
+  return withEventLock(found.eventId, async (tx, event) => {
+    const app = await tx.application.findUniqueOrThrow({
+      where: { id: applicationId },
+    });
+    return fn(tx, event, app);
+  });
+}
+
+function assertOrganizer(user: CurrentUser, event: Event) {
+  if (event.organizerId !== user.id) throw new DomainError("FORBIDDEN");
+}
+
+export async function cancelOwn(
+  user: CurrentUser,
+  applicationId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await withApplication(applicationId, async (tx, event, app) => {
+    if (app.userId !== user.id) throw new DomainError("FORBIDDEN");
+    if (!ACTIVE.includes(app.status)) throw new DomainError("INVALID_STATE");
+    await cancelApplicationTx(tx, app, "USER_LEFT", now);
+    await promoteNext(tx, event, now);
+  });
+}
+
+export async function removeByOrganizer(
+  user: CurrentUser,
+  applicationId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await withApplication(applicationId, async (tx, event, app) => {
+    assertOrganizer(user, event);
+    if (!ACTIVE.includes(app.status)) throw new DomainError("INVALID_STATE");
+    await cancelApplicationTx(tx, app, "REMOVED_BY_ORGANIZER", now);
+    await notify(
+      tx,
+      app.userId,
+      "REMOVED_BY_ORGANIZER",
+      { eventTitle: event.title },
+      event.id,
+    );
+    await promoteNext(tx, event, now);
+  });
+}
+
+export async function approve(
+  user: CurrentUser,
+  applicationId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await withApplication(applicationId, async (tx, event, app) => {
+    assertOrganizer(user, event);
+    if (app.status !== "PENDING") throw new DomainError("INVALID_STATE");
+    if ((await countTaken(tx, event.id)) >= event.capacity) {
+      throw new DomainError("NO_FREE_SEATS");
+    }
+    await confirmSeat(tx, event, app.id, now);
+    await notify(
+      tx,
+      app.userId,
+      "APPLICATION_ACCEPTED",
+      { eventTitle: event.title },
+      event.id,
+    );
+  });
+}
+
+export async function reject(
+  user: CurrentUser,
+  applicationId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await withApplication(applicationId, async (tx, event, app) => {
+    assertOrganizer(user, event);
+    if (app.status !== "PENDING" && app.status !== "WAITLISTED") {
+      throw new DomainError("INVALID_STATE");
+    }
+    await tx.application.update({
+      where: { id: app.id },
+      data: { status: "REJECTED", statusChangedAt: now },
+    });
+    await notify(
+      tx,
+      app.userId,
+      "APPLICATION_REJECTED",
+      { eventTitle: event.title },
+      event.id,
+    );
+    await promoteNext(tx, event, now);
+  });
+}
+
+export async function eventIdOfApplication(
+  applicationId: string,
+): Promise<string | null> {
+  const app = await prisma.application.findUnique({
+    where: { id: applicationId },
+    select: { eventId: true },
+  });
+  return app?.eventId ?? null;
 }
