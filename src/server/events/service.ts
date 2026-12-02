@@ -1,0 +1,535 @@
+import type {
+  ApplicationStatus,
+  Event,
+  Prisma,
+} from "@/generated/prisma/client";
+import type { z } from "zod";
+import { kyivParts, kyivWallToUtc, toUtcFromKyiv } from "@/lib/dates";
+import { promoteNext } from "../applications/service";
+import type { CurrentUser } from "../auth";
+import { prisma, type Tx } from "../db";
+import { DomainError } from "../errors";
+import { countTaken, withEventLock } from "./lock";
+import {
+  CategoryFieldSchema,
+  EventInput,
+  EventUpdateInput,
+  type CategoryField,
+  type EventInputRaw,
+  type EventUpdateRaw,
+} from "./schemas";
+import { buildSeriesDates } from "./series";
+
+const TAKEN: ApplicationStatus[] = ["ACCEPTED", "AWAITING_PAYMENT"];
+
+function invalid(messageUk?: string): DomainError {
+  return new DomainError("VALIDATION", messageUk, { messageUk });
+}
+
+function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const r = schema.safeParse(value);
+  if (!r.success) throw invalid(r.error.issues[0]?.message);
+  return r.data;
+}
+
+export function parseCategoryFields(json: unknown): CategoryField[] {
+  const r = CategoryFieldSchema.array().safeParse(json);
+  return r.success ? r.data : [];
+}
+
+export function validateCategoryFields(
+  fields: CategoryField[],
+  values: unknown,
+): Record<string, string | number> {
+  const src =
+    values && typeof values === "object"
+      ? (values as Record<string, unknown>)
+      : {};
+  const out: Record<string, string | number> = {};
+  for (const f of fields) {
+    const raw = src[f.key];
+    const empty =
+      raw === undefined ||
+      raw === null ||
+      (typeof raw === "string" && raw.trim() === "");
+    if (empty) {
+      if (f.required) throw invalid(`Заповніть поле «${f.label}»`);
+      continue;
+    }
+    if (f.type === "number") {
+      const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+      if (!Number.isFinite(n)) throw invalid(`«${f.label}»: потрібне число`);
+      out[f.key] = n;
+    } else {
+      const s = String(raw).trim().slice(0, 200);
+      if (f.type === "select" && !(f.options ?? []).includes(s)) {
+        throw invalid(`«${f.label}»: оберіть варіант зі списку`);
+      }
+      out[f.key] = s;
+    }
+  }
+  return out;
+}
+
+async function loadCategoryFields(
+  db: Tx,
+  categoryId: string,
+  values: unknown,
+): Promise<Record<string, string | number>> {
+  const cat = await db.category.findUnique({ where: { id: categoryId } });
+  if (!cat) throw invalid("Оберіть категорію");
+  return validateCategoryFields(parseCategoryFields(cat.fields), values);
+}
+
+async function assertCommunityOwner(
+  db: Tx,
+  user: CurrentUser,
+  communityId: string | undefined,
+) {
+  if (!communityId) return;
+  const c = await db.community.findUnique({ where: { id: communityId } });
+  if (!c) throw invalid("Спільноту не знайдено");
+  if (c.ownerId !== user.id) throw new DomainError("FORBIDDEN");
+}
+
+function endsAtFor(startsAt: Date, endTime: string | undefined): Date | null {
+  if (!endTime) return null;
+  const p = kyivParts(startsAt);
+  const [hh, mm] = endTime.split(":").map(Number);
+  const end = kyivWallToUtc(p.year, p.month, p.day, hh, mm);
+  if (end <= startsAt) throw invalid("Кінець має бути пізніше за початок");
+  return end;
+}
+
+const place = (d: {
+  format: "OFFLINE" | "ONLINE";
+  city?: string;
+  address?: string;
+  onlineUrl?: string;
+}) =>
+  d.format === "OFFLINE"
+    ? { city: d.city ?? null, address: d.address ?? null, onlineUrl: null }
+    : { city: null, address: null, onlineUrl: d.onlineUrl ?? null };
+
+export async function createEvent(
+  user: CurrentUser,
+  raw: EventInputRaw,
+  now: Date = new Date(),
+): Promise<{ eventIds: string[] }> {
+  const input = parse(EventInput, raw);
+  const startsAt = toUtcFromKyiv(input.date, input.startTime);
+  if (startsAt <= now) throw invalid("Дата має бути в майбутньому");
+  const endsAt = endsAtFor(startsAt, input.endTime);
+  const durationMs = endsAt ? endsAt.getTime() - startsAt.getTime() : null;
+  const dates = input.series
+    ? buildSeriesDates(startsAt, input.series.frequency, input.series.count)
+    : [startsAt];
+
+  return prisma.$transaction(async (tx) => {
+    const categoryFields = await loadCategoryFields(
+      tx,
+      input.categoryId,
+      input.categoryFields,
+    );
+    await assertCommunityOwner(tx, user, input.communityId);
+    const series = input.series
+      ? await tx.series.create({
+          data: {
+            organizerId: user.id,
+            frequency: input.series.frequency,
+            count: input.series.count,
+          },
+        })
+      : null;
+    const eventIds: string[] = [];
+    for (const start of dates) {
+      const e = await tx.event.create({
+        data: {
+          organizerId: user.id,
+          categoryId: input.categoryId,
+          communityId: input.communityId ?? null,
+          seriesId: series?.id ?? null,
+          title: input.title,
+          description: input.description,
+          startsAt: start,
+          endsAt:
+            durationMs === null ? null : new Date(start.getTime() + durationMs),
+          format: input.format,
+          ...place(input),
+          capacity: input.capacity,
+          priceKop: Math.round(input.priceUah * 100),
+          confirmationMode: input.confirmationMode,
+          categoryFields: categoryFields as Prisma.InputJsonValue,
+        },
+      });
+      eventIds.push(e.id);
+    }
+    return { eventIds };
+  });
+}
+
+export async function updateEvent(
+  user: CurrentUser,
+  eventId: string,
+  raw: EventUpdateRaw,
+  now: Date = new Date(),
+): Promise<void> {
+  const input = parse(EventUpdateInput, raw);
+  await withEventLock(eventId, async (tx, event) => {
+    if (event.organizerId !== user.id) throw new DomainError("FORBIDDEN");
+    if (event.status !== "ACTIVE") throw new DomainError("INVALID_STATE");
+
+    const priceKop = Math.round(input.priceUah * 100);
+    const hasApplications =
+      (await tx.application.count({ where: { eventId } })) > 0;
+    if (
+      hasApplications &&
+      (priceKop !== event.priceKop ||
+        input.confirmationMode !== event.confirmationMode)
+    ) {
+      throw new DomainError("FIELD_LOCKED");
+    }
+    if (input.capacity < (await countTaken(tx, eventId))) {
+      throw new DomainError("CAPACITY_BELOW_TAKEN");
+    }
+    const categoryFields = await loadCategoryFields(
+      tx,
+      input.categoryId,
+      input.categoryFields,
+    );
+    if (input.communityId !== (event.communityId ?? undefined)) {
+      await assertCommunityOwner(tx, user, input.communityId);
+    }
+
+    const updated = await tx.event.update({
+      where: { id: eventId },
+      data: {
+        title: input.title,
+        description: input.description,
+        categoryId: input.categoryId,
+        communityId: input.communityId ?? null,
+        endsAt: endsAtFor(event.startsAt, input.endTime),
+        format: input.format,
+        ...place(input),
+        capacity: input.capacity,
+        priceKop,
+        confirmationMode: input.confirmationMode,
+        categoryFields: categoryFields as Prisma.InputJsonValue,
+      },
+    });
+    if (updated.capacity > event.capacity) {
+      await promoteNext(tx, updated, now);
+    }
+  });
+}
+
+export type CatalogFilters = {
+  categoryIds?: string[];
+  when?: "today" | "weekend" | "week";
+  city?: string;
+  format?: "OFFLINE" | "ONLINE";
+  priceMin?: number;
+  priceMax?: number;
+  freeOnly?: boolean;
+  hasSeats?: boolean;
+  sort?: "soonest" | "cheapest";
+  q?: string;
+};
+
+export type EventCard = {
+  id: string;
+  title: string;
+  startsAt: Date;
+  endsAt: Date | null;
+  format: "OFFLINE" | "ONLINE";
+  city: string | null;
+  priceKop: number;
+  capacity: number;
+  freeSeats: number;
+  coverUrl: string | null;
+  seriesId: string | null;
+  category: { id: string; slug: string; name: string; sortOrder: number };
+  communityName: string | null;
+};
+
+const DAY = 86_400_000;
+
+export function whenRange(
+  when: NonNullable<CatalogFilters["when"]>,
+  now: Date,
+): { from: Date; to: Date } {
+  const p = kyivParts(now);
+  const midnight = (offsetDays: number) => {
+    const d = new Date(Date.UTC(p.year, p.month - 1, p.day + offsetDays));
+    return kyivWallToUtc(
+      d.getUTCFullYear(),
+      d.getUTCMonth() + 1,
+      d.getUTCDate(),
+      0,
+      0,
+    );
+  };
+  if (when === "today") return { from: now, to: midnight(1) };
+  if (when === "week")
+    return { from: now, to: new Date(now.getTime() + 7 * DAY) };
+  const toSaturday = p.weekday === 0 ? -1 : 6 - p.weekday;
+  const from = midnight(toSaturday);
+  return { from: from > now ? from : now, to: midnight(toSaturday + 2) };
+}
+
+const cardInclude = {
+  category: { select: { id: true, slug: true, name: true, sortOrder: true } },
+  community: { select: { name: true } },
+  _count: {
+    select: { applications: { where: { status: { in: TAKEN } } } },
+  },
+} satisfies Prisma.EventInclude;
+
+type CardRow = Prisma.EventGetPayload<{ include: typeof cardInclude }>;
+
+function toCard(e: CardRow): EventCard {
+  return {
+    id: e.id,
+    title: e.title,
+    startsAt: e.startsAt,
+    endsAt: e.endsAt,
+    format: e.format,
+    city: e.city,
+    priceKop: e.priceKop,
+    capacity: e.capacity,
+    freeSeats: Math.max(0, e.capacity - e._count.applications),
+    coverUrl: e.coverUrl,
+    seriesId: e.seriesId,
+    category: e.category,
+    communityName: e.community?.name ?? null,
+  };
+}
+
+export function publicEventWhere(now: Date): Prisma.EventWhereInput {
+  return { status: "ACTIVE", hiddenAt: null, startsAt: { gt: now } };
+}
+
+export async function listCatalog(
+  filters: CatalogFilters,
+  now: Date = new Date(),
+  take = 60,
+): Promise<EventCard[]> {
+  const and: Prisma.EventWhereInput[] = [publicEventWhere(now)];
+  if (filters.categoryIds?.length) {
+    and.push({ categoryId: { in: filters.categoryIds } });
+  }
+  if (filters.when) {
+    const r = whenRange(filters.when, now);
+    and.push({ startsAt: { gte: r.from, lt: r.to } });
+  }
+  if (filters.city) {
+    and.push({ city: { equals: filters.city.trim(), mode: "insensitive" } });
+  }
+  if (filters.format) and.push({ format: filters.format });
+  if (filters.freeOnly) and.push({ priceKop: 0 });
+  if (filters.priceMin !== undefined) {
+    and.push({ priceKop: { gte: Math.round(filters.priceMin * 100) } });
+  }
+  if (filters.priceMax !== undefined) {
+    and.push({ priceKop: { lte: Math.round(filters.priceMax * 100) } });
+  }
+  if (filters.q?.trim()) {
+    const q = filters.q.trim();
+    and.push({
+      OR: [
+        { title: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+      ],
+    });
+  }
+  const rows = await prisma.event.findMany({
+    where: { AND: and },
+    include: cardInclude,
+    orderBy:
+      filters.sort === "cheapest"
+        ? [{ priceKop: "asc" }, { startsAt: "asc" }, { id: "asc" }]
+        : [{ startsAt: "asc" }, { id: "asc" }],
+    take: filters.hasSeats ? take * 3 : take,
+  });
+  const cards = rows.map(toCard);
+  return (
+    filters.hasSeats ? cards.filter((c) => c.freeSeats > 0) : cards
+  ).slice(0, take);
+}
+
+export type MyApplication = {
+  id: string;
+  status: ApplicationStatus;
+  cancelReason: string | null;
+  reconfirmRequired: boolean;
+  holdExpiresAt: Date | null;
+  waitlistPosition?: number;
+  paymentId?: string;
+};
+
+export type EventPageView = {
+  id: string;
+  title: string;
+  description: string;
+  startsAt: Date;
+  endsAt: Date | null;
+  format: "OFFLINE" | "ONLINE";
+  city: string | null;
+  address: string | null;
+  onlineUrl: string | null;
+  capacity: number;
+  freeSeats: number;
+  waitlistCount: number;
+  priceKop: number;
+  confirmationMode: "AUTO" | "MANUAL";
+  status: "ACTIVE" | "CANCELLED";
+  cancelReason: string | null;
+  previousStartsAt: Date | null;
+  rescheduledAt: Date | null;
+  hidden: boolean;
+  coverUrl: string | null;
+  category: { id: string; slug: string; name: string; sortOrder: number };
+  categoryFields: { label: string; value: string | number }[];
+  organizer: { id: string; firstName: string; lastName: string };
+  community: { id: string; name: string } | null;
+  series: {
+    id: string;
+    frequency: "WEEKLY" | "MONTHLY";
+    dates: { id: string; startsAt: Date }[];
+  } | null;
+  isOrganizer: boolean;
+  isPast: boolean;
+  myApplication?: MyApplication;
+};
+
+async function myApplicationFor(
+  event: Event,
+  viewerId: string,
+): Promise<MyApplication | undefined> {
+  const app = await prisma.application.findUnique({
+    where: { eventId_userId: { eventId: event.id, userId: viewerId } },
+    include: { payments: { where: { status: "PENDING" }, take: 1 } },
+  });
+  if (!app) return undefined;
+  const view: MyApplication = {
+    id: app.id,
+    status: app.status,
+    cancelReason: app.cancelReason,
+    reconfirmRequired: app.reconfirmRequired,
+    holdExpiresAt: app.holdExpiresAt,
+  };
+  if (app.status === "WAITLISTED") {
+    view.waitlistPosition =
+      1 +
+      (await prisma.application.count({
+        where: {
+          eventId: event.id,
+          status: "WAITLISTED",
+          OR: [
+            { createdAt: { lt: app.createdAt } },
+            { createdAt: app.createdAt, id: { lt: app.id } },
+          ],
+        },
+      }));
+  }
+  if (app.status === "AWAITING_PAYMENT" && app.payments[0]) {
+    view.paymentId = app.payments[0].id;
+  }
+  return view;
+}
+
+export async function getEventPage(
+  eventId: string,
+  viewer: CurrentUser | null,
+  now: Date = new Date(),
+): Promise<EventPageView> {
+  const e = await prisma.event.findUnique({
+    where: { id: eventId },
+    include: {
+      category: true,
+      organizer: { select: { id: true, firstName: true, lastName: true } },
+      community: { select: { id: true, name: true } },
+      series: {
+        select: {
+          id: true,
+          frequency: true,
+          events: {
+            where: { status: "ACTIVE", hiddenAt: null },
+            select: { id: true, startsAt: true },
+            orderBy: { startsAt: "asc" },
+          },
+        },
+      },
+    },
+  });
+  const isOrganizer = !!viewer && e?.organizerId === viewer.id;
+  const isAdmin = viewer?.role === "ADMIN";
+  if (!e || (e.hiddenAt && !isOrganizer && !isAdmin)) {
+    throw new DomainError("NOT_FOUND");
+  }
+  const [taken, waitlistCount] = await Promise.all([
+    prisma.application.count({
+      where: { eventId, status: { in: TAKEN } },
+    }),
+    prisma.application.count({ where: { eventId, status: "WAITLISTED" } }),
+  ]);
+  const myApplication = viewer
+    ? await myApplicationFor(e, viewer.id)
+    : undefined;
+  const fields = parseCategoryFields(e.category.fields);
+  const values = (e.categoryFields ?? {}) as Record<string, string | number>;
+  const canSeeLink = isOrganizer || myApplication?.status === "ACCEPTED";
+
+  return {
+    id: e.id,
+    title: e.title,
+    description: e.description,
+    startsAt: e.startsAt,
+    endsAt: e.endsAt,
+    format: e.format,
+    city: e.city,
+    address: e.address,
+    onlineUrl: canSeeLink ? e.onlineUrl : null,
+    capacity: e.capacity,
+    freeSeats: Math.max(0, e.capacity - taken),
+    waitlistCount,
+    priceKop: e.priceKop,
+    confirmationMode: e.confirmationMode,
+    status: e.status,
+    cancelReason: e.cancelReason,
+    previousStartsAt: e.previousStartsAt,
+    rescheduledAt: e.rescheduledAt,
+    hidden: !!e.hiddenAt,
+    coverUrl: e.coverUrl,
+    category: {
+      id: e.category.id,
+      slug: e.category.slug,
+      name: e.category.name,
+      sortOrder: e.category.sortOrder,
+    },
+    categoryFields: fields
+      .filter((f) => values[f.key] !== undefined)
+      .map((f) => ({ label: f.label, value: values[f.key] })),
+    organizer: e.organizer,
+    community: e.community,
+    series: e.series
+      ? {
+          id: e.series.id,
+          frequency: e.series.frequency,
+          dates: e.series.events,
+        }
+      : null,
+    isOrganizer,
+    isPast: e.startsAt <= now,
+    myApplication,
+  };
+}
+
+export async function getEventForEdit(user: CurrentUser, eventId: string) {
+  const e = await prisma.event.findUnique({ where: { id: eventId } });
+  if (!e) throw new DomainError("NOT_FOUND");
+  if (e.organizerId !== user.id) throw new DomainError("FORBIDDEN");
+  const hasApplications =
+    (await prisma.application.count({ where: { eventId } })) > 0;
+  return { event: e, hasApplications };
+}

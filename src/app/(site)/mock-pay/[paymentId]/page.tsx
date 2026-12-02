@@ -44,7 +44,7 @@ export default async function MockPayPage({
       </div>
       <section className="bg-surface border-line flex flex-col gap-5 rounded-[28px] border p-8">
         <div className="flex flex-col gap-1">
-          <p className="text-ink-muted text-sm font-semibold uppercase tracking-wide">
+          <p className="text-ink-muted text-sm font-semibold tracking-wide uppercase">
             Otterhood Pay (демо)
           </p>
           <h1 className="text-[26px] leading-tight font-semibold">
@@ -74,7 +74,7 @@ export default async function MockPayPage({
             <button
               name="outcome"
               value="failed"
-              className="border-line text-ink min-h-12 cursor-pointer rounded-2xl border px-6 py-3.5 font-semibold hover:bg-pearl"
+              className="border-line text-ink hover:bg-pearl min-h-12 cursor-pointer rounded-2xl border px-6 py-3.5 font-semibold"
             >
               Скасувати оплату
             </button>

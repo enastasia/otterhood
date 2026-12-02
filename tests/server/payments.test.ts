@@ -121,9 +121,9 @@ describe("payment webhook", () => {
       where: { id: app.id },
     });
     expect(a.status).toBe("CANCELLED");
-    expect(
-      await prisma.$transaction((tx) => countTaken(tx, event.id)),
-    ).toBe(takenBefore);
+    expect(await prisma.$transaction((tx) => countTaken(tx, event.id))).toBe(
+      takenBefore,
+    );
   });
 
   it("providerRef mismatch → ignored", async () => {
