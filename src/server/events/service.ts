@@ -3,9 +3,10 @@ import type {
   Event,
   Prisma,
 } from "@/generated/prisma/client";
-import type { z } from "zod";
+import { z } from "zod";
 import { kyivParts, kyivWallToUtc, toUtcFromKyiv } from "@/lib/dates";
-import { promoteNext } from "../applications/service";
+import { cancelApplicationTx, promoteNext } from "../applications/service";
+import { notify } from "../notifications/service";
 import type { CurrentUser } from "../auth";
 import { prisma, type Tx } from "../db";
 import { DomainError } from "../errors";
@@ -532,4 +533,132 @@ export async function getEventForEdit(user: CurrentUser, eventId: string) {
   const hasApplications =
     (await prisma.application.count({ where: { eventId } })) > 0;
   return { event: e, hasApplications };
+}
+
+const RESCHEDULE_MIN_MS = 24 * 3_600_000;
+const ACTIVE_APPS: ApplicationStatus[] = [
+  "PENDING",
+  "WAITLISTED",
+  "AWAITING_PAYMENT",
+  "ACCEPTED",
+];
+
+export async function rescheduleEvent(
+  user: CurrentUser,
+  eventId: string,
+  newStartsAt: Date,
+  now: Date = new Date(),
+): Promise<void> {
+  await withEventLock(eventId, async (tx, event) => {
+    if (event.organizerId !== user.id) throw new DomainError("FORBIDDEN");
+    if (event.status !== "ACTIVE") throw new DomainError("INVALID_STATE");
+    if (now.getTime() > event.startsAt.getTime() - RESCHEDULE_MIN_MS) {
+      throw new DomainError("TOO_LATE_TO_RESCHEDULE");
+    }
+    if (Number.isNaN(newStartsAt.getTime()) || newStartsAt <= now) {
+      throw new DomainError("RESCHEDULE_IN_PAST");
+    }
+    const endsAt = event.endsAt
+      ? new Date(
+          newStartsAt.getTime() +
+            (event.endsAt.getTime() - event.startsAt.getTime()),
+        )
+      : null;
+    await tx.event.update({
+      where: { id: eventId },
+      data: {
+        startsAt: newStartsAt,
+        endsAt,
+        previousStartsAt: event.startsAt,
+        rescheduledAt: now,
+      },
+    });
+    await tx.application.updateMany({
+      where: { eventId, status: "ACCEPTED" },
+      data: { reconfirmRequired: true },
+    });
+    const active = await tx.application.findMany({
+      where: { eventId, status: { in: ACTIVE_APPS } },
+      select: { userId: true },
+    });
+    for (const a of active) {
+      await notify(
+        tx,
+        a.userId,
+        "EVENT_RESCHEDULED",
+        {
+          eventTitle: event.title,
+          previousStartsAt: event.startsAt.toISOString(),
+          startsAt: newStartsAt.toISOString(),
+        },
+        eventId,
+      );
+    }
+  });
+}
+
+export async function cancelEventTx(
+  tx: Tx,
+  eventId: string,
+  reason: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const event = await tx.event.update({
+    where: { id: eventId },
+    data: { status: "CANCELLED", cancelReason: reason },
+  });
+  const apps = await tx.application.findMany({
+    where: { eventId, status: { in: ACTIVE_APPS } },
+  });
+  for (const app of apps) {
+    await cancelApplicationTx(tx, app, "EVENT_CANCELLED", now);
+    await notify(
+      tx,
+      app.userId,
+      "EVENT_CANCELLED",
+      { eventTitle: event.title, reason },
+      eventId,
+    );
+  }
+}
+
+const CancelReasonText = z
+  .string()
+  .trim()
+  .min(3, "Вкажіть причину скасування")
+  .max(500);
+
+export async function cancelEvent(
+  user: CurrentUser,
+  eventId: string,
+  reason: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const text = parse(CancelReasonText, reason);
+  await withEventLock(eventId, async (tx, event) => {
+    if (event.organizerId !== user.id) throw new DomainError("FORBIDDEN");
+    if (event.status !== "ACTIVE") throw new DomainError("INVALID_STATE");
+    await cancelEventTx(tx, eventId, text, now);
+  });
+}
+
+export async function cancelSeries(
+  user: CurrentUser,
+  seriesId: string,
+  reason = "Організатор скасував серію",
+  now: Date = new Date(),
+): Promise<void> {
+  const series = await prisma.series.findUnique({ where: { id: seriesId } });
+  if (!series) throw new DomainError("NOT_FOUND");
+  if (series.organizerId !== user.id) throw new DomainError("FORBIDDEN");
+  const events = await prisma.event.findMany({
+    where: { seriesId, status: "ACTIVE", startsAt: { gt: now } },
+    select: { id: true },
+  });
+  for (const { id } of events) {
+    await withEventLock(id, async (tx, event) => {
+      if (event.status !== "ACTIVE") return;
+      await cancelEventTx(tx, id, reason, now);
+    });
+  }
 }

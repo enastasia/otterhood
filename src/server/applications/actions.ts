@@ -10,6 +10,7 @@ import {
   cancelOwn,
   eventIdOfApplication,
   join,
+  reconfirm,
   reject,
   removeByOrganizer,
 } from "./service";
@@ -59,4 +60,11 @@ export async function rejectAction(input: { applicationId: string }) {
 }
 export async function removeAction(input: { applicationId: string }) {
   return applicationAction(removeByOrganizer)(input);
+}
+export async function reconfirmAction(input: {
+  applicationId: string;
+  going: boolean;
+}) {
+  const going = input?.going === true;
+  return applicationAction((user, id) => reconfirm(user, id, going))(input);
 }

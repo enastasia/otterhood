@@ -315,3 +315,20 @@ export async function eventIdOfApplication(
   });
   return app?.eventId ?? null;
 }
+
+export async function reconfirm(
+  user: CurrentUser,
+  applicationId: string,
+  going: boolean,
+  now: Date = new Date(),
+): Promise<void> {
+  if (!going) return cancelOwn(user, applicationId, now);
+  await withApplication(applicationId, async (tx, _event, app) => {
+    if (app.userId !== user.id) throw new DomainError("FORBIDDEN");
+    if (!ACTIVE.includes(app.status)) throw new DomainError("INVALID_STATE");
+    await tx.application.update({
+      where: { id: app.id },
+      data: { reconfirmRequired: false },
+    });
+  });
+}
