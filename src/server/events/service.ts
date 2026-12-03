@@ -13,6 +13,7 @@ import { DomainError } from "../errors";
 import { countTaken, withEventLock } from "./lock";
 import {
   CategoryFieldSchema,
+  type CatalogFilters,
   EventInput,
   EventUpdateInput,
   type CategoryField,
@@ -224,18 +225,7 @@ export async function updateEvent(
   });
 }
 
-export type CatalogFilters = {
-  categoryIds?: string[];
-  when?: "today" | "weekend" | "week";
-  city?: string;
-  format?: "OFFLINE" | "ONLINE";
-  priceMin?: number;
-  priceMax?: number;
-  freeOnly?: boolean;
-  hasSeats?: boolean;
-  sort?: "soonest" | "cheapest";
-  q?: string;
-};
+export type { CatalogFilters };
 
 export type EventCard = {
   id: string;
@@ -317,7 +307,12 @@ export async function listCatalog(
 ): Promise<EventCard[]> {
   const and: Prisma.EventWhereInput[] = [publicEventWhere(now)];
   if (filters.categoryIds?.length) {
-    and.push({ categoryId: { in: filters.categoryIds } });
+    and.push({
+      OR: [
+        { categoryId: { in: filters.categoryIds } },
+        { category: { slug: { in: filters.categoryIds } } },
+      ],
+    });
   }
   if (filters.when) {
     const r = whenRange(filters.when, now);

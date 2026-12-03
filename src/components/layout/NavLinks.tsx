@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/events", label: "Події" },
   { href: "/communities", label: "Спільноти" },
+  { href: "/#how", label: "Як це працює" },
 ];
 
 export function NavLinks({ isAdmin }: { isAdmin: boolean }) {

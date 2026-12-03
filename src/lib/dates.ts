@@ -119,3 +119,8 @@ export function toKyivInputs(d: Date): { date: string; time: string } {
     time: formatKyiv(d, "HH:mm"),
   };
 }
+
+export function formatCardDate(d: Date): string {
+  const s = formatKyiv(d, "EE, d MMMM · HH:mm");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
