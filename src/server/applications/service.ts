@@ -92,6 +92,7 @@ export async function join(
         throw new DomainError("EVENT_NOT_OPEN");
       }
       if (event.organizerId === user.id) throw new DomainError("OWN_EVENT");
+      await releaseExpiredHoldsTx(tx, event, now);
       const me = await tx.user.findUnique({
         where: { id: user.id },
         select: { status: true },
@@ -331,4 +332,36 @@ export async function reconfirm(
       data: { reconfirmRequired: false },
     });
   });
+}
+
+export async function releaseExpiredHoldsTx(
+  tx: Tx,
+  event: Event,
+  now: Date = new Date(),
+): Promise<number> {
+  const expired = await tx.application.findMany({
+    where: {
+      eventId: event.id,
+      status: "AWAITING_PAYMENT",
+      holdExpiresAt: { lt: now },
+    },
+  });
+  for (const app of expired) {
+    await cancelApplicationTx(tx, app, "USER_LEFT", now);
+  }
+  if (expired.length) await promoteNext(tx, event, now);
+  return expired.length;
+}
+
+export async function releaseExpiredHolds(
+  eventId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const any = await prisma.application.count({
+    where: { eventId, status: "AWAITING_PAYMENT", holdExpiresAt: { lt: now } },
+  });
+  if (!any) return 0;
+  return withEventLock(eventId, (tx, event) =>
+    releaseExpiredHoldsTx(tx, event, now),
+  );
 }

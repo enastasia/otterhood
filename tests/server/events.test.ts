@@ -261,7 +261,10 @@ describe("events", () => {
 
   it("event page shows waitlist position and no contacts", async () => {
     const org = await makeUser({ phone: "+380501112233" });
-    const event = await makeEvent(org, { capacity: 1 });
+    const event = await makeEvent(org, {
+      capacity: 1,
+      address: "вул. Секретна, 7",
+    });
     await join(await makeUser(), event.id);
     await join(await makeUser(), event.id);
     const viewer = await makeUser();
@@ -271,6 +274,10 @@ describe("events", () => {
     expect(page.myApplication?.status).toBe("WAITLISTED");
     expect(page.myApplication?.waitlistPosition).toBe(2);
     expect(JSON.stringify(page)).not.toContain("+380501112233");
+    expect(page.address).toBeNull();
+    expect((await getEventPage(event.id, org)).address).toBe(
+      "вул. Секретна, 7",
+    );
     const guest = await getEventPage(event.id, null);
     expect(guest.myApplication).toBeUndefined();
   });

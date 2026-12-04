@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { ApplicationStatus } from "@/generated/prisma/client";
 import { runAction, type ActionResult } from "../action";
 import { requireUser, type CurrentUser } from "../auth";
 import { DomainError } from "../errors";
@@ -23,14 +24,16 @@ function revalidateEvent(eventId: string) {
 
 export async function joinAction(input: {
   eventId: string;
-}): Promise<ActionResult<null>> {
+}): Promise<
+  ActionResult<{ applicationId: string; status: ApplicationStatus }>
+> {
   return runAction(async () => {
     const user = await requireUser();
     const parsed = EventIdSchema.safeParse(input);
     if (!parsed.success) throw new DomainError("VALIDATION");
-    await join(user, parsed.data.eventId);
+    const app = await join(user, parsed.data.eventId);
     revalidateEvent(parsed.data.eventId);
-    return null;
+    return { applicationId: app.id, status: app.status };
   });
 }
 

@@ -5,7 +5,11 @@ import type {
 } from "@/generated/prisma/client";
 import { z } from "zod";
 import { kyivParts, kyivWallToUtc, toUtcFromKyiv } from "@/lib/dates";
-import { cancelApplicationTx, promoteNext } from "../applications/service";
+import {
+  cancelApplicationTx,
+  promoteNext,
+  releaseExpiredHolds,
+} from "../applications/service";
 import { notify } from "../notifications/service";
 import type { CurrentUser } from "../auth";
 import { prisma, type Tx } from "../db";
@@ -439,6 +443,7 @@ export async function getEventPage(
   viewer: CurrentUser | null,
   now: Date = new Date(),
 ): Promise<EventPageView> {
+  await releaseExpiredHolds(eventId, now);
   const e = await prisma.event.findUnique({
     where: { id: eventId },
     include: {
@@ -484,7 +489,7 @@ export async function getEventPage(
     endsAt: e.endsAt,
     format: e.format,
     city: e.city,
-    address: e.address,
+    address: canSeeLink ? e.address : null,
     onlineUrl: canSeeLink ? e.onlineUrl : null,
     capacity: e.capacity,
     freeSeats: Math.max(0, e.capacity - taken),

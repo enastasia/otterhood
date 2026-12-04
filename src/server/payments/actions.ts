@@ -45,5 +45,5 @@ export async function simulatePaymentAction(formData: FormData) {
   }
   revalidatePath(`/events/${eventId}`);
   revalidatePath("/me/events");
-  redirect(`/events/${eventId}`);
+  redirect(`/events/${eventId}?pay=${parsed.data.outcome}`);
 }
