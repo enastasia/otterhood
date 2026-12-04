@@ -159,3 +159,24 @@ export function toUrlSearchParams(
   }
   return out;
 }
+
+export type EventFormValues = {
+  title: string;
+  description: string;
+  categoryId: string;
+  communityId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  format: "OFFLINE" | "ONLINE";
+  city: string;
+  address: string;
+  onlineUrl: string;
+  capacity: string;
+  priceUah: string;
+  confirmationMode: "AUTO" | "MANUAL";
+  categoryFields: Record<string, string>;
+  isSeries: boolean;
+  frequency: "WEEKLY" | "MONTHLY";
+  count: string;
+};

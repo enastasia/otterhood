@@ -97,12 +97,19 @@ export async function cancelEventAction(input: {
 export async function cancelSeriesAction(input: {
   seriesId: string;
   eventId: string;
+  reason?: string;
 }): Promise<ActionResult<null>> {
   return runAction(async () => {
     const user = await requireUser();
     if (typeof input?.seriesId !== "string")
       throw new DomainError("VALIDATION");
-    await cancelSeries(user, input.seriesId);
+    await cancelSeries(
+      user,
+      input.seriesId,
+      typeof input.reason === "string" && input.reason.trim().length >= 3
+        ? input.reason.trim().slice(0, 500)
+        : undefined,
+    );
     revalidateEventPages(input.eventId);
     return null;
   });

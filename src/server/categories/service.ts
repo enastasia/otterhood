@@ -1,3 +1,5 @@
+import { parseCategoryFields } from "../events/service";
+import type { CategoryField } from "../events/schemas";
 import { prisma } from "../db";
 
 export type CategoryOption = { id: string; slug: string; name: string };
@@ -34,4 +36,22 @@ export async function listCategoriesWithCounts(
     },
   });
   return rows.map(({ _count, ...c }) => ({ ...c, upcoming: _count.events }));
+}
+
+export type CategoryForForm = CategoryOption & {
+  sortOrder: number;
+  fields: CategoryField[];
+};
+
+export async function listCategoriesForForm(): Promise<CategoryForForm[]> {
+  const rows = await prisma.category.findMany({
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+  return rows.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    sortOrder: c.sortOrder,
+    fields: parseCategoryFields(c.fields),
+  }));
 }

@@ -4,7 +4,12 @@ import type {
   Prisma,
 } from "@/generated/prisma/client";
 import { z } from "zod";
-import { kyivParts, kyivWallToUtc, toUtcFromKyiv } from "@/lib/dates";
+import {
+  kyivParts,
+  kyivWallToUtc,
+  toKyivInputs,
+  toUtcFromKyiv,
+} from "@/lib/dates";
 import {
   cancelApplicationTx,
   promoteNext,
@@ -21,6 +26,7 @@ import {
   EventInput,
   EventUpdateInput,
   type CategoryField,
+  type EventFormValues,
   type EventInputRaw,
   type EventUpdateRaw,
 } from "./schemas";
@@ -526,13 +532,49 @@ export async function getEventPage(
   };
 }
 
-export async function getEventForEdit(user: CurrentUser, eventId: string) {
+export async function getEventForEdit(
+  user: CurrentUser,
+  eventId: string,
+): Promise<{
+  values: EventFormValues;
+  hasApplications: boolean;
+  status: "ACTIVE" | "CANCELLED";
+  title: string;
+}> {
   const e = await prisma.event.findUnique({ where: { id: eventId } });
   if (!e) throw new DomainError("NOT_FOUND");
   if (e.organizerId !== user.id) throw new DomainError("FORBIDDEN");
   const hasApplications =
     (await prisma.application.count({ where: { eventId } })) > 0;
-  return { event: e, hasApplications };
+  const start = toKyivInputs(e.startsAt);
+  const fields = (e.categoryFields ?? {}) as Record<string, string | number>;
+  return {
+    hasApplications,
+    status: e.status,
+    title: e.title,
+    values: {
+      title: e.title,
+      description: e.description,
+      categoryId: e.categoryId,
+      communityId: e.communityId ?? "",
+      date: start.date,
+      startTime: start.time,
+      endTime: e.endsAt ? toKyivInputs(e.endsAt).time : "",
+      format: e.format,
+      city: e.city ?? "",
+      address: e.address ?? "",
+      onlineUrl: e.onlineUrl ?? "",
+      capacity: String(e.capacity),
+      priceUah: String(e.priceKop / 100),
+      confirmationMode: e.confirmationMode,
+      categoryFields: Object.fromEntries(
+        Object.entries(fields).map(([k, v]) => [k, String(v)]),
+      ),
+      isSeries: false,
+      frequency: "WEEKLY",
+      count: "4",
+    },
+  };
 }
 
 const RESCHEDULE_MIN_MS = 24 * 3_600_000;
