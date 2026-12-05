@@ -1,14 +1,20 @@
-import type { Tx } from "../db";
+import { formatCardDate } from "@/lib/dates";
+import { formatUah } from "@/lib/money";
+import type { CurrentUser } from "../auth";
+import { prisma, type Tx } from "../db";
 
-export type NotificationType =
-  | "APPLICATION_RECEIVED"
-  | "APPLICATION_ACCEPTED"
-  | "APPLICATION_REJECTED"
-  | "SEAT_FREED"
-  | "PAYMENT_RECEIVED"
-  | "EVENT_RESCHEDULED"
-  | "EVENT_CANCELLED"
-  | "REMOVED_BY_ORGANIZER";
+export const NOTIFICATION_TYPES = [
+  "APPLICATION_RECEIVED",
+  "APPLICATION_ACCEPTED",
+  "APPLICATION_REJECTED",
+  "SEAT_FREED",
+  "PAYMENT_RECEIVED",
+  "EVENT_RESCHEDULED",
+  "EVENT_CANCELLED",
+  "REMOVED_BY_ORGANIZER",
+] as const;
+
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export async function notify(
   tx: Tx,
@@ -19,5 +25,86 @@ export async function notify(
 ): Promise<void> {
   await tx.notification.create({
     data: { userId, type, data: data as never, eventId },
+  });
+}
+
+export type NotificationView = {
+  id: string;
+  type: string;
+  text: string;
+  eventId: string | null;
+  createdAt: Date;
+  read: boolean;
+};
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const date = (v: unknown) => {
+  const d = typeof v === "string" ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? formatCardDate(d) : "";
+};
+
+export function notificationText(n: { type: string; data: unknown }): string {
+  const d = (n.data && typeof n.data === "object" ? n.data : {}) as Record<
+    string,
+    unknown
+  >;
+  const title = `«${str(d.eventTitle) || "подія"}»`;
+  switch (n.type) {
+    case "APPLICATION_RECEIVED":
+      return `Нова заявка на ${title} — перегляньте її в кабінеті події.`;
+    case "APPLICATION_ACCEPTED":
+      return `Організатор підтвердив вашу заявку на ${title}.`;
+    case "APPLICATION_REJECTED":
+      return `Організатор не прийняв заявку на ${title}.`;
+    case "SEAT_FREED":
+      return `Звільнилося місце на ${title} — воно ваше! Якщо подія платна, оплатіть протягом 30 хвилин.`;
+    case "PAYMENT_RECEIVED":
+      return `Оплату ${typeof d.amountKop === "number" ? formatUah(d.amountKop) + " " : ""}за ${title} отримано. Ви йдете!`;
+    case "EVENT_RESCHEDULED": {
+      const from = date(d.previousStartsAt);
+      const to = date(d.startsAt);
+      return `${title} перенесено${from ? ` з ${from}` : ""}${to ? ` на ${to}` : ""}. Підтвердіть, чи прийдете.`;
+    }
+    case "EVENT_CANCELLED":
+      return `${title} скасовано${str(d.reason) ? `: ${str(d.reason)}` : ""}. Оплачені кошти повернуто.`;
+    case "REMOVED_BY_ORGANIZER":
+      return `Організатор прибрав вас зі списку учасників ${title}. Оплачені кошти повернуто.`;
+    default:
+      return `Оновлення щодо ${title}.`;
+  }
+}
+
+export async function listNotifications(
+  user: CurrentUser,
+  take = 50,
+): Promise<NotificationView[]> {
+  const rows = await prisma.notification.findMany({
+    where: { userId: user.id },
+    orderBy: { createdAt: "desc" },
+    take,
+  });
+  return rows.map((n) => ({
+    id: n.id,
+    type: n.type,
+    text: notificationText(n),
+    eventId: n.eventId,
+    createdAt: n.createdAt,
+    read: n.readAt !== null,
+  }));
+}
+
+export function unreadCount(user: CurrentUser): Promise<number> {
+  return prisma.notification.count({
+    where: { userId: user.id, readAt: null },
+  });
+}
+
+export async function markAllRead(
+  user: CurrentUser,
+  now: Date = new Date(),
+): Promise<void> {
+  await prisma.notification.updateMany({
+    where: { userId: user.id, readAt: null },
+    data: { readAt: now },
   });
 }

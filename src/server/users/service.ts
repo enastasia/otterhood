@@ -4,8 +4,10 @@ import { prisma } from "../db";
 import { DomainError } from "../errors";
 import {
   LoginSchema,
+  ProfileSchema,
   RegisterSchema,
   type LoginInput,
+  type ProfileInput,
   type RegisterInput,
 } from "./schemas";
 
@@ -55,16 +57,23 @@ export async function registerUser(
   return { id: userId };
 }
 
-export type HeaderUser = { initials: string; role: "USER" | "ADMIN" };
+export type HeaderUser = {
+  initials: string;
+  role: "USER" | "ADMIN";
+  unread: number;
+};
 
 export async function getHeaderUser(user: CurrentUser): Promise<HeaderUser> {
-  const u = await prisma.user.findUniqueOrThrow({
-    where: { id: user.id },
-    select: { firstName: true, lastName: true, role: true },
-  });
+  const [u, unread] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: { firstName: true, lastName: true, role: true },
+    }),
+    prisma.notification.count({ where: { userId: user.id, readAt: null } }),
+  ]);
   const initials =
     `${u.firstName.charAt(0)}${u.lastName.charAt(0)}`.toUpperCase();
-  return { initials, role: u.role };
+  return { initials, role: u.role, unread };
 }
 
 export async function signInUser(
@@ -96,4 +105,89 @@ export async function signInUser(
     await prisma.session.deleteMany({ where: { userId } });
     throw new DomainError("USER_BLOCKED");
   }
+}
+
+export async function updateProfile(
+  user: CurrentUser,
+  input: ProfileInput,
+): Promise<void> {
+  const parsed = ProfileSchema.safeParse(input);
+  if (!parsed.success) {
+    const messageUk = parsed.error.issues[0]?.message;
+    throw new DomainError("VALIDATION", messageUk, { messageUk });
+  }
+  const { firstName, lastName, phone, telegram } = parsed.data;
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      firstName,
+      lastName,
+      name: `${firstName} ${lastName}`,
+      phone: phone ?? null,
+      telegram: telegram ?? null,
+    },
+  });
+}
+
+export async function setInterests(
+  user: CurrentUser,
+  categoryIds: string[],
+): Promise<void> {
+  const ids = [...new Set(categoryIds)].slice(0, 20);
+  const existing = await prisma.category.findMany({
+    where: { id: { in: ids } },
+    select: { id: true },
+  });
+  await prisma.$transaction([
+    prisma.userInterest.deleteMany({ where: { userId: user.id } }),
+    prisma.userInterest.createMany({
+      data: existing.map((c) => ({ userId: user.id, categoryId: c.id })),
+    }),
+  ]);
+}
+
+export type ProfileView = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  telegram: string | null;
+  createdAt: Date;
+  interestIds: string[];
+  stats: { attended: number; upcoming: number; organized: number };
+};
+
+export async function getProfile(
+  user: CurrentUser,
+  now: Date = new Date(),
+): Promise<ProfileView> {
+  const u = await prisma.user.findUniqueOrThrow({
+    where: { id: user.id },
+    include: { interests: { select: { categoryId: true } } },
+  });
+  const [attended, upcoming, organized] = await Promise.all([
+    prisma.attendance.count({
+      where: { present: true, application: { userId: user.id } },
+    }),
+    prisma.application.count({
+      where: {
+        userId: user.id,
+        status: {
+          in: ["ACCEPTED", "AWAITING_PAYMENT", "PENDING", "WAITLISTED"],
+        },
+        event: { status: "ACTIVE", startsAt: { gt: now } },
+      },
+    }),
+    prisma.event.count({ where: { organizerId: user.id } }),
+  ]);
+  return {
+    firstName: u.firstName,
+    lastName: u.lastName,
+    email: u.email,
+    phone: u.phone,
+    telegram: u.telegram,
+    createdAt: u.createdAt,
+    interestIds: u.interests.map((i) => i.categoryId),
+    stats: { attended, upcoming, organized },
+  };
 }

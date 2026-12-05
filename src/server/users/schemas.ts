@@ -26,3 +26,12 @@ export const LoginSchema = z.object({
 });
 
 export type LoginInput = z.input<typeof LoginSchema>;
+
+export const ProfileSchema = z.object({
+  firstName: z.string().trim().min(1, "Вкажіть ім’я").max(50),
+  lastName: z.string().trim().min(1, "Вкажіть прізвище").max(50),
+  phone: optionalText(20),
+  telegram: optionalText(40),
+});
+
+export type ProfileInput = z.input<typeof ProfileSchema>;

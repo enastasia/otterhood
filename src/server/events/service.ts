@@ -704,3 +704,50 @@ export async function cancelSeries(
     });
   }
 }
+
+export type OrganizedEventRow = {
+  id: string;
+  title: string;
+  startsAt: Date;
+  status: "ACTIVE" | "CANCELLED";
+  capacity: number;
+  priceKop: number;
+  confirmationMode: "AUTO" | "MANUAL";
+  seriesId: string | null;
+  hidden: boolean;
+  taken: number;
+  pending: number;
+  waitlisted: number;
+};
+
+export async function listMyOrganizedEvents(
+  user: CurrentUser,
+): Promise<OrganizedEventRow[]> {
+  const events = await prisma.event.findMany({
+    where: { organizerId: user.id },
+    orderBy: { startsAt: "asc" },
+  });
+  const groups = await prisma.application.groupBy({
+    by: ["eventId", "status"],
+    where: { eventId: { in: events.map((e) => e.id) } },
+    _count: { _all: true },
+  });
+  const count = (eventId: string, statuses: ApplicationStatus[]) =>
+    groups
+      .filter((g) => g.eventId === eventId && statuses.includes(g.status))
+      .reduce((s, g) => s + g._count._all, 0);
+  return events.map((e) => ({
+    id: e.id,
+    title: e.title,
+    startsAt: e.startsAt,
+    status: e.status,
+    capacity: e.capacity,
+    priceKop: e.priceKop,
+    confirmationMode: e.confirmationMode,
+    seriesId: e.seriesId,
+    hidden: !!e.hiddenAt,
+    taken: count(e.id, TAKEN),
+    pending: count(e.id, ["PENDING"]),
+    waitlisted: count(e.id, ["WAITLISTED"]),
+  }));
+}

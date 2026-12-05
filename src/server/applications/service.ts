@@ -365,3 +365,63 @@ export async function releaseExpiredHolds(
     releaseExpiredHoldsTx(tx, event, now),
   );
 }
+
+export type MyApplicationRow = {
+  id: string;
+  status: ApplicationStatus;
+  cancelReason: string | null;
+  reconfirmRequired: boolean;
+  holdExpiresAt: Date | null;
+  event: {
+    id: string;
+    title: string;
+    startsAt: Date;
+    format: "OFFLINE" | "ONLINE";
+    city: string | null;
+    priceKop: number;
+    status: "ACTIVE" | "CANCELLED";
+    categoryName: string;
+    categorySortOrder: number;
+  };
+};
+
+export async function listMyApplications(
+  user: CurrentUser,
+): Promise<MyApplicationRow[]> {
+  const rows = await prisma.application.findMany({
+    where: { userId: user.id },
+    include: {
+      event: {
+        select: {
+          id: true,
+          title: true,
+          startsAt: true,
+          format: true,
+          city: true,
+          priceKop: true,
+          status: true,
+          category: { select: { name: true, sortOrder: true } },
+        },
+      },
+    },
+    orderBy: { event: { startsAt: "asc" } },
+  });
+  return rows.map((a) => ({
+    id: a.id,
+    status: a.status,
+    cancelReason: a.cancelReason,
+    reconfirmRequired: a.reconfirmRequired,
+    holdExpiresAt: a.holdExpiresAt,
+    event: {
+      id: a.event.id,
+      title: a.event.title,
+      startsAt: a.event.startsAt,
+      format: a.event.format,
+      city: a.event.city,
+      priceKop: a.event.priceKop,
+      status: a.event.status,
+      categoryName: a.event.category.name,
+      categorySortOrder: a.event.category.sortOrder,
+    },
+  }));
+}
