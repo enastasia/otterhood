@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CabinetNav } from "@/components/layout/CabinetNav";
 import { InterestsEditor } from "@/components/profile/InterestsEditor";
 import { ProfileForm } from "@/components/profile/ProfileForm";
+import { categoryBg } from "@/lib/category-colors";
 import { formatKyiv } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/server/auth";
 import { listCategories } from "@/server/categories/service";
+import { listMyCommunities } from "@/server/communities/service";
 import { unreadCount } from "@/server/notifications/service";
 import { getProfile } from "@/server/users/service";
 
@@ -14,10 +18,11 @@ export const metadata: Metadata = { title: "Мій профіль — Otterhood"
 export default async function MePage() {
   const user = await getCurrentUser();
   if (!user || user.status !== "ACTIVE") redirect("/login?next=/me");
-  const [profile, categories, unread] = await Promise.all([
+  const [profile, categories, unread, communities] = await Promise.all([
     getProfile(user),
     listCategories(),
     unreadCount(user),
+    listMyCommunities(user),
   ]);
   const stats = [
     ["Відвідано подій", profile.stats.attended],
@@ -76,6 +81,43 @@ export default async function MePage() {
             categories={categories}
             initial={profile.interestIds}
           />
+        </section>
+        <section className="bg-surface border-line flex flex-col gap-4 rounded-3xl border p-7">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-xl font-semibold">Мої спільноти</h2>
+            <Link href="/communities" className="text-sm font-bold underline">
+              Знайти ще
+            </Link>
+          </div>
+          {communities.length ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
+              {communities.map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/communities/${c.id}`}
+                  className="border-line flex items-center gap-3 rounded-2xl border p-3"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "size-10 shrink-0 rounded-xl",
+                      categoryBg(c.sortOrder),
+                    )}
+                  />
+                  <span className="flex flex-col">
+                    <span className="font-bold">{c.name}</span>
+                    <span className="text-ink-muted text-sm">
+                      {c.role === "OWNER" ? "Власник" : "Учасник"}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="text-ink-muted">
+              Ви ще не вступили до жодної спільноти.
+            </p>
+          )}
         </section>
       </main>
     </div>

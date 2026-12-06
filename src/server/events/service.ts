@@ -751,3 +751,17 @@ export async function listMyOrganizedEvents(
     waitlisted: count(e.id, ["WAITLISTED"]),
   }));
 }
+
+export async function listCommunityEvents(
+  communityId: string,
+  now: Date = new Date(),
+  take = 30,
+): Promise<EventCard[]> {
+  const rows = await prisma.event.findMany({
+    where: { ...publicEventWhere(now), communityId },
+    include: cardInclude,
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    take,
+  });
+  return rows.map(toCard);
+}
