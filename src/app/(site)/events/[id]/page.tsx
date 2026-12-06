@@ -246,7 +246,11 @@ export default async function EventPage({
                 </Link>
               ) : null}
             </div>
-            {viewer && !e.isOrganizer ? <ComplaintDialog /> : null}
+            {viewer && !e.isOrganizer ? (
+              <ComplaintDialog
+                target={{ targetType: "EVENT", eventId: e.id }}
+              />
+            ) : null}
           </section>
         </div>
 

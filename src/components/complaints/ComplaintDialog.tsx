@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Dialog, dialogBtn } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
+import { createComplaintAction } from "@/server/complaints/actions";
 
 export const COMPLAINT_REASONS = [
   "Шахрайство або оплата поза сайтом",
@@ -13,26 +15,36 @@ export const COMPLAINT_REASONS = [
 export function ComplaintDialog({
   title = "Поскаржитись на подію",
   kicker = "Сторінка події",
-  onSubmit,
+  target,
 }: {
   title?: string;
   kicker?: string;
-  onSubmit?: (reason: string, details: string) => Promise<boolean>;
+  target:
+    | { targetType: "EVENT"; eventId: string }
+    | { targetType: "USER"; targetUserId: string };
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string>(COMPLAINT_REASONS[0]);
   const [details, setDetails] = useState("");
   const [pending, setPending] = useState(false);
 
+  const toast = useToast();
+
   const submit = async () => {
-    if (!onSubmit) return;
     setPending(true);
-    const ok = await onSubmit(reason, details.trim());
+    const text = details.trim();
+    const res = await createComplaintAction({
+      ...target,
+      reason: text ? `${reason}: ${text}` : reason,
+    });
     setPending(false);
-    if (ok) {
-      setOpen(false);
-      setDetails("");
+    if (!res.ok) {
+      toast("error", res.error);
+      return;
     }
+    toast("done", "Скаргу надіслано. Дякуємо, ми перевіримо.");
+    setOpen(false);
+    setDetails("");
   };
 
   return (
@@ -82,7 +94,7 @@ export function ComplaintDialog({
           <button
             type="button"
             className={dialogBtn.primary}
-            disabled={!onSubmit || pending}
+            disabled={pending}
             onClick={submit}
           >
             Надіслати
