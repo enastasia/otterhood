@@ -53,7 +53,9 @@ export default async function CommunityPageView({
           <span className="bg-status self-start rounded-full px-3 py-1 text-[13px] font-bold">
             {c.category.name} · відкрита
           </span>
-          <h1 className="text-[40px] leading-[1.15] font-bold">{c.name}</h1>
+          <h1 className="text-[30px] leading-[1.15] font-bold sm:text-[40px]">
+            {c.name}
+          </h1>
           <p className="text-ink-muted max-w-[640px] whitespace-pre-line">
             {c.description}
           </p>

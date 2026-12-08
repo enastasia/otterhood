@@ -109,5 +109,6 @@
   h2,
   h3 {
     font-family: var(--font-unbounded);
+    overflow-wrap: break-word;
   }
 }

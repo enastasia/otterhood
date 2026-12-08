@@ -34,7 +34,7 @@ export default async function CommunitiesPage({
     <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-8 pt-10 pb-[72px]">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[40px] font-bold">Спільноти</h1>
+          <h1 className="text-[30px] font-bold sm:text-[40px]">Спільноти</h1>
           <p className="text-ink-muted mt-2 max-w-[560px]">
             Групи людей, які регулярно збираються разом. Вступай, щоб першим
             бачити їхні нові події.

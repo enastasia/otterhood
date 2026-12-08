@@ -28,7 +28,9 @@ export default async function CatalogPage({
     <main className="mx-auto w-full max-w-[1240px] px-8 pt-10 pb-[72px]">
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[40px] leading-[1.15] font-bold">{heading}</h1>
+          <h1 className="text-[30px] leading-[1.15] font-bold sm:text-[40px]">
+            {heading}
+          </h1>
           <p className="text-ink-muted mt-2">
             {filters.city ? `${filters.city} · ` : ""}Знайдено {events.length}{" "}
             {pluralUk(events.length, ["подію", "події", "подій"])}

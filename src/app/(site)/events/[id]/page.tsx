@@ -140,7 +140,9 @@ export default async function EventPage({
                 </span>
               ) : null}
             </div>
-            <h1 className="text-[40px] leading-[1.15] font-bold">{e.title}</h1>
+            <h1 className="text-[30px] leading-[1.15] font-bold sm:text-[40px]">
+              {e.title}
+            </h1>
           </div>
 
           <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
