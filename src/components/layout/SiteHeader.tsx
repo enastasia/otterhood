@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/server/auth";
 import { getHeaderUser } from "@/server/users/service";
 import { NavLinks } from "./NavLinks";
+import { Avatar } from "@/components/ui/Avatar";
 
 const pill =
   "rounded-full bg-primary px-5 py-3 font-bold text-on-primary transition-opacity hover:opacity-90";
@@ -60,12 +61,12 @@ export async function SiteHeader() {
                 </span>
               ) : null}
             </Link>
-            <Link
-              href="/me"
-              aria-label="Мій профіль"
-              className="bg-cat-slate flex size-11 items-center justify-center rounded-full font-bold"
-            >
-              {user.initials}
+            <Link href="/me" aria-label="Мій профіль" className="rounded-full">
+              <Avatar
+                image={user.image}
+                initials={user.initials}
+                className="size-11"
+              />
             </Link>
           </div>
         ) : (

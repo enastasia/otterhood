@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ApplicationsTable } from "@/components/applications/ApplicationsTable";
 import { CancelEventDialog } from "@/components/events/CancelEventDialog";
 import { RescheduleDialog } from "@/components/events/RescheduleDialog";
+import { ImageUpload } from "@/components/ui/ImageUpload";
 import { ErrorState } from "@/components/states/ErrorState";
 import { formatCardDate, toKyivInputs } from "@/lib/dates";
 import { formatUah } from "@/lib/money";
@@ -11,6 +12,7 @@ import { pluralUk } from "@/lib/plural";
 import { getCurrentUser } from "@/server/auth";
 import { DomainError } from "@/server/errors";
 import { getManageView, type ManageView } from "@/server/events/manage";
+import { uploadEventCoverAction } from "@/server/storage/actions";
 
 export const metadata: Metadata = { title: "Кабінет події — Otterhood" };
 
@@ -121,6 +123,13 @@ export default async function ManagePage({
                 Редагувати
               </Link>
             ) : null}
+            <ImageUpload
+              action={uploadEventCoverAction}
+              fields={{ eventId: e.id }}
+              label="Обкладинка"
+              done="Обкладинку оновлено"
+              className={btn}
+            />
             <RescheduleDialog
               eventId={e.id}
               canReschedule={view.canReschedule}

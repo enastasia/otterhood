@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { MembershipButton } from "@/components/communities/MembershipButton";
+import { ImageUpload } from "@/components/ui/ImageUpload";
 import { SeatsBadge } from "@/components/events/SeatsBadge";
 import { categoryBg } from "@/lib/category-colors";
 import { formatCardDate, formatKyiv } from "@/lib/dates";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/server/auth";
 import { getCommunity, type CommunityPage } from "@/server/communities/service";
 import { DomainError } from "@/server/errors";
+import { uploadCommunityCoverAction } from "@/server/storage/actions";
 
 const load = cache(async (id: string): Promise<CommunityPage> => {
   try {
@@ -39,7 +41,7 @@ export default async function CommunityPageView({
     <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-8 pt-7 pb-[72px]">
       <div
         className={cn(
-          "h-60 w-full rounded-[28px] bg-cover bg-center",
+          "relative h-60 w-full rounded-[28px] bg-cover bg-center",
           !c.coverUrl && categoryBg(c.category.sortOrder),
         )}
         style={
@@ -47,7 +49,18 @@ export default async function CommunityPageView({
             ? { backgroundImage: `url(${JSON.stringify(c.coverUrl)})` }
             : undefined
         }
-      />
+      >
+        {c.isOwner ? (
+          <div className="absolute right-4 bottom-4">
+            <ImageUpload
+              action={uploadCommunityCoverAction}
+              fields={{ communityId: c.id }}
+              label={c.coverUrl ? "Змінити обкладинку" : "Додати обкладинку"}
+              done="Обкладинку оновлено"
+            />
+          </div>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div className="flex flex-[1_1_560px] flex-col gap-2.5">
           <span className="bg-status self-start rounded-full px-3 py-1 text-[13px] font-bold">

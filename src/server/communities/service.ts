@@ -3,6 +3,12 @@ import type { CurrentUser } from "../auth";
 import { prisma } from "../db";
 import { DomainError } from "../errors";
 import { listCommunityEvents, type EventCard } from "../events/service";
+import {
+  imageKey,
+  type StorageService,
+  storage,
+  validateImage,
+} from "../storage/storage";
 import { CommunityInput, type CommunityInputRaw } from "./schemas";
 
 export type CommunityCard = {
@@ -215,4 +221,25 @@ export async function listOwnedCommunities(
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
+}
+
+export async function setCommunityCover(
+  user: CurrentUser,
+  communityId: string,
+  file: File,
+  store: StorageService = storage,
+): Promise<string> {
+  const c = await prisma.community.findUnique({
+    where: { id: communityId },
+    select: { ownerId: true },
+  });
+  if (!c) throw new DomainError("NOT_FOUND");
+  if (c.ownerId !== user.id) throw new DomainError("FORBIDDEN");
+  const ext = await validateImage(file);
+  const { url } = await store.put(imageKey("communities", ext), file);
+  await prisma.community.update({
+    where: { id: communityId },
+    data: { coverUrl: url },
+  });
+  return url;
 }

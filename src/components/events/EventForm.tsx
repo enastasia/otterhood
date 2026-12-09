@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
+import { CoverPicker, uploadCover } from "@/components/ui/CoverPicker";
 import { FormAlert, inputClass } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { categoryBg } from "@/lib/category-colors";
@@ -13,6 +20,7 @@ import { cn } from "@/lib/utils";
 import type { CategoryForForm } from "@/server/categories/service";
 import { createEventAction, updateEventAction } from "@/server/events/actions";
 import type { EventFormValues } from "@/server/events/schemas";
+import { uploadEventCoverAction } from "@/server/storage/actions";
 import { buildSeriesDates } from "@/server/events/series";
 
 const section =
@@ -45,6 +53,26 @@ export function EventForm({
   const toast = useToast();
   const [v, setV] = useState<EventFormValues>(initial);
   const [error, setError] = useState<string | null>(null);
+  const [cover, setCover] = useState<File | null>(null);
+  const coverPreview = useMemo(
+    () => (cover ? URL.createObjectURL(cover) : null),
+    [cover],
+  );
+  useEffect(
+    () => () => {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+    },
+    [coverPreview],
+  );
+  const sendCover = async (id: string) => {
+    if (!cover) return;
+    const err = await uploadCover(
+      uploadEventCoverAction,
+      { eventId: id },
+      cover,
+    );
+    if (err) toast("error", `Обкладинку не збережено: ${err}`);
+  };
   const [pending, startTransition] = useTransition();
   const set = <K extends keyof EventFormValues>(
     k: K,
@@ -106,6 +134,7 @@ export function EventForm({
           setError(res.error);
           return;
         }
+        await sendCover(res.data.eventIds[0]);
         toast(
           "done",
           res.data.eventIds.length > 1
@@ -119,6 +148,7 @@ export function EventForm({
           setError(res.error);
           return;
         }
+        await sendCover(eventId);
         toast("done", "Зміни збережено");
         router.push(`/events/${eventId}/manage`);
       }
@@ -201,6 +231,7 @@ export function EventForm({
               onChange={(e) => set("description", e.target.value)}
             />
           </label>
+          <CoverPicker file={cover} onChange={setCover} onError={setError} />
         </section>
 
         <section className={section}>
@@ -508,9 +539,14 @@ export function EventForm({
         <div className="bg-surface border-line flex flex-col overflow-hidden rounded-3xl border">
           <div
             className={cn(
-              "flex h-32 items-start justify-between gap-2 p-3.5",
-              categoryBg(category?.sortOrder ?? 0),
+              "flex h-32 items-start justify-between gap-2 bg-cover bg-center p-3.5",
+              !coverPreview && categoryBg(category?.sortOrder ?? 0),
             )}
+            style={
+              coverPreview
+                ? { backgroundImage: `url(${JSON.stringify(coverPreview)})` }
+                : undefined
+            }
           >
             <span className="bg-surface rounded-full px-3 py-1 text-[13px] font-bold">
               {category?.name ?? "Категорія"}

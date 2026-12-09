@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { CabinetNav } from "@/components/layout/CabinetNav";
 import { InterestsEditor } from "@/components/profile/InterestsEditor";
 import { ProfileForm } from "@/components/profile/ProfileForm";
+import { Avatar } from "@/components/ui/Avatar";
+import { ImageUpload } from "@/components/ui/ImageUpload";
 import { categoryBg } from "@/lib/category-colors";
 import { formatKyiv } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -11,6 +13,7 @@ import { getCurrentUser } from "@/server/auth";
 import { listCategories } from "@/server/categories/service";
 import { listMyCommunities } from "@/server/communities/service";
 import { unreadCount } from "@/server/notifications/service";
+import { uploadAvatarAction } from "@/server/storage/actions";
 import { getProfile } from "@/server/users/service";
 
 export const metadata: Metadata = { title: "Мій профіль — Otterhood" };
@@ -34,13 +37,16 @@ export default async function MePage() {
     <div className="mx-auto flex w-full max-w-[1240px] flex-wrap items-start gap-8 px-8 pt-10 pb-[72px]">
       <div className="flex max-w-[300px] flex-[1_1_260px] flex-col gap-4">
         <div className="bg-surface border-line flex flex-col items-center gap-2 rounded-3xl border p-6 text-center">
-          <span
-            aria-hidden="true"
-            className="bg-cat-slate font-heading flex size-20 items-center justify-center rounded-full text-2xl font-bold"
-          >
-            {profile.firstName.charAt(0)}
-            {profile.lastName.charAt(0)}
-          </span>
+          <Avatar
+            image={profile.image}
+            initials={`${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`}
+            className="font-heading size-20 text-2xl"
+          />
+          <ImageUpload
+            action={uploadAvatarAction}
+            label={profile.image ? "Змінити фото" : "Додати фото"}
+            done="Фото профілю оновлено"
+          />
           <span className="font-heading text-lg font-semibold">
             {profile.firstName} {profile.lastName}
           </span>

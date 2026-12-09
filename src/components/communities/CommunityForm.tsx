@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { CoverPicker, uploadCover } from "@/components/ui/CoverPicker";
 import { FormAlert, inputClass } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { createCommunityAction } from "@/server/communities/actions";
+import { uploadCommunityCoverAction } from "@/server/storage/actions";
 
 export function CommunityForm({
   categories,
@@ -18,6 +20,7 @@ export function CommunityForm({
   const [categoryId, setCategoryId] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [cover, setCover] = useState<File | null>(null);
   const [pending, startTransition] = useTransition();
   const label = "flex flex-col gap-1.5 font-semibold";
 
@@ -36,6 +39,14 @@ export function CommunityForm({
           if (!res.ok) {
             setError(res.error);
             return;
+          }
+          if (cover) {
+            const err = await uploadCover(
+              uploadCommunityCoverAction,
+              { communityId: res.data.id },
+              cover,
+            );
+            if (err) toast("error", `Обкладинку не збережено: ${err}`);
           }
           toast("done", "Спільноту створено");
           router.push(`/communities/${res.data.id}`);
@@ -82,6 +93,7 @@ export function CommunityForm({
           onChange={(e) => setDescription(e.target.value)}
         />
       </label>
+      <CoverPicker file={cover} onChange={setCover} onError={setError} />
       <fieldset className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
         <legend className="mb-2.5 font-semibold">Хто може вступити</legend>
         <label className="border-ink flex items-start gap-2.5 rounded-2xl border-2 p-3.5">

@@ -3,6 +3,12 @@ import { auth, type CurrentUser } from "../auth";
 import { prisma } from "../db";
 import { DomainError } from "../errors";
 import {
+  imageKey,
+  type StorageService,
+  storage,
+  validateImage,
+} from "../storage/storage";
+import {
   LoginSchema,
   ProfileSchema,
   RegisterSchema,
@@ -59,6 +65,7 @@ export async function registerUser(
 
 export type HeaderUser = {
   initials: string;
+  image: string | null;
   role: "USER" | "ADMIN";
   unread: number;
 };
@@ -67,13 +74,13 @@ export async function getHeaderUser(user: CurrentUser): Promise<HeaderUser> {
   const [u, unread] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: user.id },
-      select: { firstName: true, lastName: true, role: true },
+      select: { firstName: true, lastName: true, role: true, image: true },
     }),
     prisma.notification.count({ where: { userId: user.id, readAt: null } }),
   ]);
   const initials =
     `${u.firstName.charAt(0)}${u.lastName.charAt(0)}`.toUpperCase();
-  return { initials, role: u.role, unread };
+  return { initials, image: u.image, role: u.role, unread };
 }
 
 export async function signInUser(
@@ -152,6 +159,7 @@ export type ProfileView = {
   email: string;
   phone: string | null;
   telegram: string | null;
+  image: string | null;
   createdAt: Date;
   interestIds: string[];
   stats: { attended: number; upcoming: number; organized: number };
@@ -186,8 +194,20 @@ export async function getProfile(
     email: u.email,
     phone: u.phone,
     telegram: u.telegram,
+    image: u.image,
     createdAt: u.createdAt,
     interestIds: u.interests.map((i) => i.categoryId),
     stats: { attended, upcoming, organized },
   };
+}
+
+export async function setAvatar(
+  user: CurrentUser,
+  file: File,
+  store: StorageService = storage,
+): Promise<string> {
+  const ext = await validateImage(file);
+  const { url } = await store.put(imageKey("avatars", ext), file);
+  await prisma.user.update({ where: { id: user.id }, data: { image: url } });
+  return url;
 }

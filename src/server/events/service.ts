@@ -21,6 +21,12 @@ import { prisma, type Tx } from "../db";
 import { DomainError } from "../errors";
 import { countTaken, withEventLock } from "./lock";
 import {
+  imageKey,
+  type StorageService,
+  storage,
+  validateImage,
+} from "../storage/storage";
+import {
   CategoryFieldSchema,
   type CatalogFilters,
   EventInput,
@@ -764,4 +770,34 @@ export async function listCommunityEvents(
     take,
   });
   return rows.map(toCard);
+}
+
+export async function setEventCover(
+  user: CurrentUser,
+  eventId: string,
+  file: File,
+  store: StorageService = storage,
+  now: Date = new Date(),
+): Promise<string> {
+  const event = await prisma.event.findUnique({ where: { id: eventId } });
+  if (!event) throw new DomainError("NOT_FOUND");
+  if (event.organizerId !== user.id) throw new DomainError("FORBIDDEN");
+  const ext = await validateImage(file);
+  const { url } = await store.put(imageKey("events", ext), file);
+  await prisma.event.update({
+    where: { id: eventId },
+    data: { coverUrl: url },
+  });
+  if (event.seriesId) {
+    await prisma.event.updateMany({
+      where: {
+        seriesId: event.seriesId,
+        coverUrl: null,
+        status: "ACTIVE",
+        startsAt: { gt: now },
+      },
+      data: { coverUrl: url },
+    });
+  }
+  return url;
 }
