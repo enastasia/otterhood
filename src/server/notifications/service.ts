@@ -8,6 +8,8 @@ export const NOTIFICATION_TYPES = [
   "APPLICATION_ACCEPTED",
   "APPLICATION_REJECTED",
   "SEAT_FREED",
+  "SEAT_FREED_PENDING",
+  "HOLD_EXPIRED",
   "PAYMENT_RECEIVED",
   "EVENT_RESCHEDULED",
   "EVENT_CANCELLED",
@@ -53,11 +55,17 @@ export function notificationText(n: { type: string; data: unknown }): string {
     case "APPLICATION_RECEIVED":
       return `Нова заявка на ${title} — перегляньте її в кабінеті події.`;
     case "APPLICATION_ACCEPTED":
-      return `Організатор підтвердив вашу заявку на ${title}.`;
+      return d.paymentRequired === true
+        ? `Організатор підтвердив вашу заявку на ${title}. Оплатіть участь протягом 30 хвилин, інакше бронь зніметься.`
+        : `Організатор підтвердив вашу заявку на ${title}.`;
     case "APPLICATION_REJECTED":
       return `Організатор не прийняв заявку на ${title}.`;
     case "SEAT_FREED":
       return `Звільнилося місце на ${title} — воно ваше! Якщо подія платна, оплатіть протягом 30 хвилин.`;
+    case "SEAT_FREED_PENDING":
+      return `Звільнилося місце на ${title} — вашу заявку передано організатору на підтвердження.`;
+    case "HOLD_EXPIRED":
+      return `Час на оплату ${title} минув, бронь знято. Можна записатися знову, якщо будуть місця.`;
     case "PAYMENT_RECEIVED":
       return `Оплату ${typeof d.amountKop === "number" ? formatUah(d.amountKop) + " " : ""}за ${title} отримано. Ви йдете!`;
     case "EVENT_RESCHEDULED": {

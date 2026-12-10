@@ -138,7 +138,10 @@ export async function join(
         applicationId = created.id;
       }
 
-      if ((await countTaken(tx, eventId)) < event.capacity) {
+      const ahead = await tx.application.count({
+        where: { eventId, status: "WAITLISTED", id: { not: applicationId } },
+      });
+      if (ahead === 0 && (await countTaken(tx, eventId)) < event.capacity) {
         await allocate(tx, event, applicationId, now);
       }
       return tx.application.findUniqueOrThrow({ where: { id: applicationId } });
@@ -195,11 +198,11 @@ export async function promoteNext(
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     if (!next) return;
-    await allocate(tx, event, next.id, now);
+    const st = await allocate(tx, event, next.id, now);
     await notify(
       tx,
       next.userId,
-      "SEAT_FREED",
+      st === "PENDING" ? "SEAT_FREED_PENDING" : "SEAT_FREED",
       { eventTitle: event.title },
       event.id,
     );
@@ -276,7 +279,7 @@ export async function approve(
       tx,
       app.userId,
       "APPLICATION_ACCEPTED",
-      { eventTitle: event.title },
+      { eventTitle: event.title, paymentRequired: event.priceKop > 0 },
       event.id,
     );
   });
@@ -348,6 +351,13 @@ export async function releaseExpiredHoldsTx(
   });
   for (const app of expired) {
     await cancelApplicationTx(tx, app, "USER_LEFT", now);
+    await notify(
+      tx,
+      app.userId,
+      "HOLD_EXPIRED",
+      { eventTitle: event.title },
+      event.id,
+    );
   }
   if (expired.length) await promoteNext(tx, event, now);
   return expired.length;
