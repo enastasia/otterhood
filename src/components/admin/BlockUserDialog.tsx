@@ -23,7 +23,7 @@ export function BlockUserDialog({
       open={open}
       onClose={onClose}
       kicker="Адміністрування"
-      title={`Заблокувати ${name}?`}
+      title={`Заблокувати користувача «${name}»?`}
       cancelLabel="Назад"
       confirmLabel="Заблокувати"
       tone="danger"
