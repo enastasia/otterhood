@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { toUtcFromKyiv } from "@/lib/dates";
 import { runAction, type ActionResult } from "../action";
 import { requireUser } from "../auth";
 import { DomainError } from "../errors";
@@ -11,6 +10,7 @@ import {
   cancelEvent,
   cancelSeries,
   createEvent,
+  kyivStart,
   rescheduleEvent,
   updateEvent,
 } from "./service";
@@ -70,7 +70,7 @@ export async function rescheduleEventAction(input: {
     const parsed = RescheduleSchema.safeParse(input);
     if (!parsed.success) throw new DomainError("VALIDATION");
     const { eventId, date, time } = parsed.data;
-    await rescheduleEvent(user, eventId, toUtcFromKyiv(date, time));
+    await rescheduleEvent(user, eventId, kyivStart(date, time));
     revalidateEventPages(eventId);
     return null;
   });

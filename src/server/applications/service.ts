@@ -397,7 +397,9 @@ export type MyApplicationRow = {
 
 export async function listMyApplications(
   user: CurrentUser,
+  now: Date = new Date(),
 ): Promise<MyApplicationRow[]> {
+  await releaseExpiredHoldsWhere({ userId: user.id }, now);
   const rows = await prisma.application.findMany({
     where: { userId: user.id },
     include: {
@@ -434,4 +436,16 @@ export async function listMyApplications(
       categorySortOrder: a.event.category.sortOrder,
     },
   }));
+}
+
+export async function releaseExpiredHoldsWhere(
+  where: Prisma.ApplicationWhereInput = {},
+  now: Date = new Date(),
+): Promise<void> {
+  const rows = await prisma.application.findMany({
+    where: { ...where, status: "AWAITING_PAYMENT", holdExpiresAt: { lt: now } },
+    select: { eventId: true },
+    distinct: ["eventId"],
+  });
+  for (const { eventId } of rows) await releaseExpiredHolds(eventId, now);
 }

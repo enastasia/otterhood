@@ -14,6 +14,7 @@ import {
   cancelApplicationTx,
   promoteNext,
   releaseExpiredHolds,
+  releaseExpiredHoldsWhere,
 } from "../applications/service";
 import { notify } from "../notifications/service";
 import type { CurrentUser } from "../auth";
@@ -129,13 +130,32 @@ const place = (d: {
     ? { city: d.city ?? null, address: d.address ?? null, onlineUrl: null }
     : { city: null, address: null, onlineUrl: d.onlineUrl ?? null };
 
+export function kyivStart(date: string, time: string): Date {
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const tm = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!dm || !tm) throw invalid("Перевірте дату й час");
+  const [y, m, d] = dm.slice(1).map(Number);
+  const [hh, mm] = tm.slice(1).map(Number);
+  const probe = new Date(Date.UTC(y, m - 1, d));
+  if (
+    probe.getUTCFullYear() !== y ||
+    probe.getUTCMonth() !== m - 1 ||
+    probe.getUTCDate() !== d ||
+    hh > 23 ||
+    mm > 59
+  ) {
+    throw invalid("Такої дати або часу не існує");
+  }
+  return toUtcFromKyiv(date, time);
+}
+
 export async function createEvent(
   user: CurrentUser,
   raw: EventInputRaw,
   now: Date = new Date(),
 ): Promise<{ eventIds: string[] }> {
   const input = parse(EventInput, raw);
-  const startsAt = toUtcFromKyiv(input.date, input.startTime);
+  const startsAt = kyivStart(input.date, input.startTime);
   if (startsAt <= now) throw invalid("Дата має бути в майбутньому");
   const endsAt = endsAtFor(startsAt, input.endTime);
   const durationMs = endsAt ? endsAt.getTime() - startsAt.getTime() : null;
@@ -321,6 +341,7 @@ export async function listCatalog(
   now: Date = new Date(),
   take = 60,
 ): Promise<EventCard[]> {
+  await releaseExpiredHoldsWhere({}, now);
   const and: Prisma.EventWhereInput[] = [publicEventWhere(now)];
   if (filters.categoryIds?.length) {
     and.push({
@@ -729,6 +750,7 @@ export type OrganizedEventRow = {
 export async function listMyOrganizedEvents(
   user: CurrentUser,
 ): Promise<OrganizedEventRow[]> {
+  await releaseExpiredHoldsWhere({ event: { organizerId: user.id } });
   const events = await prisma.event.findMany({
     where: { organizerId: user.id },
     orderBy: { startsAt: "asc" },
@@ -763,6 +785,7 @@ export async function listCommunityEvents(
   now: Date = new Date(),
   take = 30,
 ): Promise<EventCard[]> {
+  await releaseExpiredHoldsWhere({ event: { communityId } }, now);
   const rows = await prisma.event.findMany({
     where: { ...publicEventWhere(now), communityId },
     include: cardInclude,
