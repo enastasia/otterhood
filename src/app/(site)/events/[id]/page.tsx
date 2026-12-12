@@ -249,9 +249,20 @@ export default async function EventPage({
               ) : null}
             </div>
             {viewer && !e.isOrganizer ? (
-              <ComplaintDialog
-                target={{ targetType: "EVENT", eventId: e.id }}
-              />
+              <div className="flex flex-col items-end gap-2">
+                <ComplaintDialog
+                  trigger="Поскаржитись на подію"
+                  target={{ targetType: "EVENT", eventId: e.id }}
+                />
+                <ComplaintDialog
+                  trigger="Поскаржитись на організатора"
+                  title="Поскаржитись на організатора"
+                  target={{
+                    targetType: "USER",
+                    targetUserId: e.organizer.id,
+                  }}
+                />
+              </div>
             ) : null}
           </section>
         </div>

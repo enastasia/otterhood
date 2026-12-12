@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { headers } from "next/headers";
@@ -6,6 +7,7 @@ import { cache } from "react";
 import { prisma } from "./db";
 import { env } from "./env";
 import { DomainError } from "./errors";
+import { PasswordSchema } from "./users/schemas";
 
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
@@ -15,6 +17,18 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 8,
     autoSignIn: true,
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-up/email") return;
+      const r = PasswordSchema.safeParse(ctx.body?.password);
+      if (!r.success) {
+        throw new APIError("BAD_REQUEST", {
+          code: "WEAK_PASSWORD",
+          message: r.error.issues[0]?.message,
+        });
+      }
+    }),
   },
   user: {
     additionalFields: {

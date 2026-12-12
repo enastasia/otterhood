@@ -109,7 +109,7 @@ export function RegisterForm({ categories }: { categories: CategoryOption[] }) {
         <Input
           type="password"
           autoComplete="new-password"
-          placeholder="Щонайменше 8 символів"
+          placeholder="Від 8 символів, літери й цифри"
           {...register("password")}
         />
       </Field>

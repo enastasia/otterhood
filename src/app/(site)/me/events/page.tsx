@@ -33,6 +33,22 @@ function describe(a: MyApplicationRow, now: Date) {
   }
   switch (a.status) {
     case "ACCEPTED":
+      if (past) {
+        return {
+          label:
+            a.present === null
+              ? "Подія минула"
+              : a.present
+                ? "Відвідано"
+                : "Пропущено",
+          cls:
+            a.present === true
+              ? "bg-status border-transparent"
+              : "bg-bg border-line",
+          note:
+            a.present === false ? "Організатор відмітив, що вас не було." : "",
+        };
+      }
       if (a.reconfirmRequired) {
         return {
           label: "Перенесено",
@@ -42,9 +58,9 @@ function describe(a: MyApplicationRow, now: Date) {
         };
       }
       return {
-        label: past ? "Відвідано" : "Ви йдете",
+        label: "Ви йдете",
         cls: "bg-status border-transparent",
-        note: past ? "" : "Адреса — на сторінці події.",
+        note: "Адреса — на сторінці події.",
       };
     case "AWAITING_PAYMENT":
       return {

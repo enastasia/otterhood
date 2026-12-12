@@ -21,7 +21,10 @@ export async function registerUser(
   input: RegisterInput,
 ): Promise<{ id: string }> {
   const parsed = RegisterSchema.safeParse(input);
-  if (!parsed.success) throw new DomainError("VALIDATION");
+  if (!parsed.success) {
+    const messageUk = parsed.error.issues[0]?.message;
+    throw new DomainError("VALIDATION", messageUk, { messageUk });
+  }
   const { interestIds, password, ...profile } = parsed.data;
 
   let userId: string;

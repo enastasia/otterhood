@@ -238,6 +238,11 @@ export async function cancelOwn(
   await withApplication(applicationId, async (tx, event, app) => {
     if (app.userId !== user.id) throw new DomainError("FORBIDDEN");
     if (!ACTIVE.includes(app.status)) throw new DomainError("INVALID_STATE");
+    if (event.startsAt <= now) {
+      throw new DomainError("INVALID_STATE", "Event already started", {
+        messageUk: "Подія вже почалася — відмовитися від участі не можна",
+      });
+    }
     await cancelApplicationTx(tx, app, "USER_LEFT", now);
     await promoteNext(tx, event, now);
   });
@@ -382,6 +387,7 @@ export type MyApplicationRow = {
   cancelReason: string | null;
   reconfirmRequired: boolean;
   holdExpiresAt: Date | null;
+  present: boolean | null;
   event: {
     id: string;
     title: string;
@@ -403,6 +409,7 @@ export async function listMyApplications(
   const rows = await prisma.application.findMany({
     where: { userId: user.id },
     include: {
+      attendance: { select: { present: true } },
       event: {
         select: {
           id: true,
@@ -424,6 +431,7 @@ export async function listMyApplications(
     cancelReason: a.cancelReason,
     reconfirmRequired: a.reconfirmRequired,
     holdExpiresAt: a.holdExpiresAt,
+    present: a.attendance?.present ?? null,
     event: {
       id: a.event.id,
       title: a.event.title,

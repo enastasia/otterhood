@@ -187,6 +187,37 @@ export async function getCommunity(
   };
 }
 
+export type CommunityMemberRow = {
+  userId: string;
+  name: string;
+  role: "OWNER" | "MEMBER";
+  joinedAt: Date;
+};
+
+export async function listCommunityMembers(
+  user: CurrentUser,
+  communityId: string,
+): Promise<CommunityMemberRow[]> {
+  const c = await findCommunity(communityId);
+  if (c.ownerId !== user.id) throw new DomainError("FORBIDDEN");
+  const rows = await prisma.communityMember.findMany({
+    where: { communityId },
+    orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
+    select: {
+      userId: true,
+      role: true,
+      joinedAt: true,
+      user: { select: { firstName: true, lastName: true } },
+    },
+  });
+  return rows.map((m) => ({
+    userId: m.userId,
+    name: `${m.user.firstName} ${m.user.lastName}`.trim(),
+    role: m.role,
+    joinedAt: m.joinedAt,
+  }));
+}
+
 export async function listMyCommunities(
   user: CurrentUser,
 ): Promise<

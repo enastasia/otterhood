@@ -11,7 +11,11 @@ import { formatUah } from "@/lib/money";
 import { pluralUk } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/server/auth";
-import { getCommunity, type CommunityPage } from "@/server/communities/service";
+import {
+  getCommunity,
+  listCommunityMembers,
+  type CommunityPage,
+} from "@/server/communities/service";
 import { DomainError } from "@/server/errors";
 import { uploadCommunityCoverAction } from "@/server/storage/actions";
 
@@ -36,6 +40,8 @@ export default async function CommunityPageView({
 }: PageProps<"/communities/[id]">) {
   const { id } = await params;
   const [c, viewer] = await Promise.all([load(id), getCurrentUser()]);
+  const members =
+    viewer && c.isOwner ? await listCommunityMembers(viewer, id) : null;
 
   return (
     <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-8 pt-7 pb-[72px]">
@@ -134,22 +140,42 @@ export default async function CommunityPageView({
           )}
         </section>
         <aside className="bg-surface border-line flex max-w-[360px] flex-[1_1_300px] flex-col gap-4 rounded-3xl border p-6">
-          <h2 className="text-lg font-semibold">Учасники</h2>
-          <div className="flex flex-wrap gap-2">
-            {c.memberPreview.map((m, i) => (
-              <span
-                key={i}
-                title={m.name}
-                className={cn(
-                  "flex size-11 items-center justify-center rounded-full text-[13px] font-bold",
-                  categoryBg(i),
-                )}
-              >
-                {m.initials}
-              </span>
-            ))}
-          </div>
-          {c.members > c.memberPreview.length ? (
+          <h2 className="text-lg font-semibold">
+            Учасники{members ? ` (${members.length})` : ""}
+          </h2>
+          {members ? (
+            <ul className="flex max-h-[420px] flex-col overflow-y-auto">
+              {members.map((m) => (
+                <li
+                  key={m.userId}
+                  className="border-line flex flex-col border-b py-2.5 last:border-b-0"
+                >
+                  <span className="font-semibold break-words">{m.name}</span>
+                  <span className="text-ink-muted text-[13px]">
+                    {m.role === "OWNER"
+                      ? "Власник"
+                      : `У спільноті з ${formatKyiv(m.joinedAt, "d MMMM yyyy")}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {c.memberPreview.map((m, i) => (
+                <span
+                  key={i}
+                  title={m.name}
+                  className={cn(
+                    "flex size-11 items-center justify-center rounded-full text-[13px] font-bold",
+                    categoryBg(i),
+                  )}
+                >
+                  {m.initials}
+                </span>
+              ))}
+            </div>
+          )}
+          {!members && c.members > c.memberPreview.length ? (
             <span className="text-ink-muted text-sm">
               і ще {c.members - c.memberPreview.length}
             </span>

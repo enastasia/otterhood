@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { ComplaintDialog } from "@/components/complaints/ComplaintDialog";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { formatKyiv } from "@/lib/dates";
@@ -142,6 +143,11 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
               <span className="flex-[1_1_200px] text-sm break-words">
                 {contacts(r)}
               </span>
+              <ComplaintDialog
+                title={`Скарга на користувача: ${r.name}`}
+                kicker="Організатор · кабінет події"
+                target={{ targetType: "USER", targetUserId: r.userId }}
+              />
 
               {active && tab === "pending" ? (
                 <div className="flex gap-2">

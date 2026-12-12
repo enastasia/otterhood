@@ -5,26 +5,31 @@ import { Dialog, dialogBtn } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { createComplaintAction } from "@/server/complaints/actions";
 
-export const COMPLAINT_REASONS = [
-  "Шахрайство або оплата поза сайтом",
-  "Образлива поведінка",
-  "Подія не відбулася",
-  "Інше",
-] as const;
+const REASONS = {
+  EVENT: [
+    "Шахрайство або оплата поза сайтом",
+    "Образлива поведінка",
+    "Подія не відбулася",
+    "Інше",
+  ],
+  USER: ["Шахрайство або оплата поза сайтом", "Образлива поведінка", "Інше"],
+} as const;
 
 export function ComplaintDialog({
   title = "Поскаржитись на подію",
   kicker = "Сторінка події",
+  trigger = "Поскаржитись",
   target,
 }: {
   title?: string;
   kicker?: string;
+  trigger?: string;
   target:
     | { targetType: "EVENT"; eventId: string }
     | { targetType: "USER"; targetUserId: string };
 }) {
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<string>(COMPLAINT_REASONS[0]);
+  const [reason, setReason] = useState<string>(REASONS.EVENT[0]);
   const [details, setDetails] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -54,14 +59,14 @@ export function ComplaintDialog({
         onClick={() => setOpen(true)}
         className="text-ink-muted cursor-pointer text-sm underline"
       >
-        Поскаржитись
+        {trigger}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} label={title}>
         <span className="text-ink-muted text-[13px] font-bold">{kicker}</span>
         <h2 className="text-2xl font-semibold">{title}</h2>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 font-semibold">Що сталося?</legend>
-          {COMPLAINT_REASONS.map((r) => (
+          {REASONS[target.targetType].map((r) => (
             <label key={r} className="flex items-center gap-2.5">
               <input
                 type="radio"
