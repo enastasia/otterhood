@@ -1,11 +1,12 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { connectionConfig } from "./connection";
 import { env } from "./env";
 
 export type Tx = Prisma.TransactionClient;
 
 function createClient() {
-  const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
+  const adapter = new PrismaPg(connectionConfig(env.DATABASE_URL));
   return new PrismaClient({ adapter });
 }
 
