@@ -15,7 +15,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:reset": "prisma migrate reset --force",
+    "db:reset": "tsx prisma/wipe-guard.ts && prisma migrate reset --force",
     "postinstall": "prisma generate"
   },
   "dependencies": {

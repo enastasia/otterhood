@@ -5,6 +5,7 @@ import type {
   PrismaClient,
 } from "@/generated/prisma/client";
 import { kyivParts, toUtcFromKyiv } from "@/lib/dates";
+import { assertMayWipeFromEnv } from "./wipe-guard";
 
 export const DEMO_PASSWORD = "otterhood123";
 
@@ -502,6 +503,12 @@ export async function seed(
 
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("prisma/seed.ts")) {
   void (async () => {
+    try {
+      assertMayWipeFromEnv();
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exit(1);
+    }
     const { prisma } = await import("@/server/db");
     try {
       await seed(prisma);

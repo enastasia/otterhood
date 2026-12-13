@@ -7,7 +7,10 @@ export type Tx = Prisma.TransactionClient;
 
 function createClient() {
   const adapter = new PrismaPg(connectionConfig(env.DATABASE_URL));
-  return new PrismaClient({ adapter });
+  return new PrismaClient({
+    adapter,
+    transactionOptions: { maxWait: 10_000, timeout: 15_000 },
+  });
 }
 
 const globalForPrisma = globalThis as unknown as {
