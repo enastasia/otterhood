@@ -5,6 +5,8 @@ import { prisma, type Tx } from "../db";
 
 export const NOTIFICATION_TYPES = [
   "APPLICATION_RECEIVED",
+  "PARTICIPANT_JOINED",
+  "WAITLIST_JOINED",
   "APPLICATION_ACCEPTED",
   "APPLICATION_REJECTED",
   "SEAT_FREED",
@@ -54,6 +56,10 @@ export function notificationText(n: { type: string; data: unknown }): string {
   switch (n.type) {
     case "APPLICATION_RECEIVED":
       return `Нова заявка на ${title} — перегляньте її в кабінеті події.`;
+    case "PARTICIPANT_JOINED":
+      return `Новий учасник на ${title}.`;
+    case "WAITLIST_JOINED":
+      return `Нова заявка на ${title} — вільних місць немає, тож людина в черзі.`;
     case "APPLICATION_ACCEPTED":
       return d.paymentRequired === true
         ? `Організатор підтвердив вашу заявку на ${title}. Оплатіть участь протягом 30 хвилин, інакше бронь зніметься.`

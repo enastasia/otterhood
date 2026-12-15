@@ -40,7 +40,17 @@ export async function allocate(
     );
     return app.status;
   }
-  return confirmSeat(tx, event, applicationId, now);
+  const status = await confirmSeat(tx, event, applicationId, now);
+  if (status === "ACCEPTED") {
+    await notify(
+      tx,
+      event.organizerId,
+      "PARTICIPANT_JOINED",
+      { applicationId, eventTitle: event.title },
+      event.id,
+    );
+  }
+  return status;
 }
 
 export async function confirmSeat(
@@ -143,6 +153,14 @@ export async function join(
       });
       if (ahead === 0 && (await countTaken(tx, eventId)) < event.capacity) {
         await allocate(tx, event, applicationId, now);
+      } else {
+        await notify(
+          tx,
+          event.organizerId,
+          "WAITLIST_JOINED",
+          { applicationId, eventTitle: event.title },
+          event.id,
+        );
       }
       return tx.application.findUniqueOrThrow({ where: { id: applicationId } });
     });

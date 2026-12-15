@@ -78,6 +78,13 @@ export async function handleWebhook(
         { eventTitle: event.title, amountKop: payment.amountKop },
         event.id,
       );
+      await notify(
+        tx,
+        event.organizerId,
+        "PARTICIPANT_JOINED",
+        { applicationId: app.id, eventTitle: event.title },
+        event.id,
+      );
     } else {
       await paymentProvider.refund(paid);
       await tx.payment.update({

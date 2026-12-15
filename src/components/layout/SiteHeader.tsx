@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/server/auth";
 import { getHeaderUser } from "@/server/users/service";
 import { NavLinks } from "./NavLinks";
+import { RefreshOnFocus } from "./RefreshOnFocus";
 import { Avatar } from "@/components/ui/Avatar";
 
 const pill =
@@ -29,6 +30,7 @@ export async function SiteHeader() {
         <NavLinks isAdmin={user?.role === "ADMIN"} />
         {user ? (
           <div className="flex items-center gap-3">
+            <RefreshOnFocus />
             <Link href="/events/new" className={pill}>
               Створити подію
             </Link>

@@ -9,7 +9,14 @@ const ICONS: Record<string, string> = {
   APPLICATION_REJECTED: "M18 6L6 18M6 6l12 12",
   EVENT_RESCHEDULED: "M12 6v6l4 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18",
   APPLICATION_RECEIVED: "M4 4h16v16H4zM4 9h16",
+  PARTICIPANT_JOINED: "M4 4h16v16H4zM4 9h16",
+  WAITLIST_JOINED: "M4 4h16v16H4zM4 9h16",
 };
+const FOR_ORGANIZER = new Set([
+  "APPLICATION_RECEIVED",
+  "PARTICIPANT_JOINED",
+  "WAITLIST_JOINED",
+]);
 const CHECK = "M20 6L9 17l-5-5";
 
 export function NotificationItem({ n }: { n: NotificationView }) {
@@ -52,10 +59,9 @@ export function NotificationItem({ n }: { n: NotificationView }) {
   const cls =
     "border-line flex items-center gap-4 border-b px-6 py-4 last:border-b-0";
   if (!n.eventId) return <div className={cls}>{body}</div>;
-  const href =
-    n.type === "APPLICATION_RECEIVED"
-      ? `/events/${n.eventId}/manage`
-      : `/events/${n.eventId}`;
+  const href = FOR_ORGANIZER.has(n.type)
+    ? `/events/${n.eventId}/manage`
+    : `/events/${n.eventId}`;
   return (
     <Link href={href} className={cn(cls, "hover:bg-bg")}>
       {body}
