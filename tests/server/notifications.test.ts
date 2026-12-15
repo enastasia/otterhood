@@ -31,6 +31,18 @@ describe("notifications", () => {
     expect(await unreadCount(other)).toBe(1);
   });
 
+  it("markAllRead with a limit leaves newer notifications unread", async () => {
+    const me = await makeUser();
+    const seen = new Date(Date.now() - 60_000);
+    for (const createdAt of [seen, new Date()]) {
+      await prisma.notification.create({
+        data: { userId: me.id, type: "SEAT_FREED", createdAt },
+      });
+    }
+    await markAllRead(me, seen);
+    expect(await unreadCount(me)).toBe(1);
+  });
+
   it("notificationText covers every NotificationType", () => {
     for (const type of NOTIFICATION_TYPES) {
       const text = notificationText({

@@ -115,10 +115,15 @@ export function unreadCount(user: CurrentUser): Promise<number> {
 
 export async function markAllRead(
   user: CurrentUser,
+  upTo?: Date,
   now: Date = new Date(),
 ): Promise<void> {
   await prisma.notification.updateMany({
-    where: { userId: user.id, readAt: null },
+    where: {
+      userId: user.id,
+      readAt: null,
+      ...(upTo ? { createdAt: { lte: upTo } } : {}),
+    },
     data: { readAt: now },
   });
 }
