@@ -14,6 +14,7 @@ import {
   reconfirm,
   reject,
   removeByOrganizer,
+  restoreByOrganizer,
 } from "./service";
 
 function revalidateEvent(eventId: string) {
@@ -63,6 +64,9 @@ export async function rejectAction(input: { applicationId: string }) {
 }
 export async function removeAction(input: { applicationId: string }) {
   return applicationAction(removeByOrganizer)(input);
+}
+export async function restoreAction(input: { applicationId: string }) {
+  return applicationAction(restoreByOrganizer)(input);
 }
 export async function reconfirmAction(input: {
   applicationId: string;

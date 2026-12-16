@@ -333,6 +333,50 @@ export async function reject(
   });
 }
 
+export async function restoreByOrganizer(
+  user: CurrentUser,
+  applicationId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await withApplication(applicationId, async (tx, event, app) => {
+    assertOrganizer(user, event);
+    const turnedDown =
+      app.status === "REJECTED" ||
+      (app.status === "CANCELLED" &&
+        app.cancelReason === "REMOVED_BY_ORGANIZER");
+    if (!turnedDown || event.status !== "ACTIVE" || event.startsAt <= now) {
+      throw new DomainError("INVALID_STATE");
+    }
+    const person = await tx.user.findUniqueOrThrow({
+      where: { id: app.userId },
+      select: { status: true },
+    });
+    if (person.status === "BLOCKED") {
+      throw new DomainError("INVALID_STATE", "Applicant is blocked", {
+        messageUk: "Акаунт цього користувача заблоковано",
+      });
+    }
+    await tx.application.update({
+      where: { id: app.id },
+      data: {
+        status: event.confirmationMode === "MANUAL" ? "PENDING" : "WAITLISTED",
+        cancelReason: null,
+        statusChangedAt: now,
+        reconfirmRequired: false,
+        holdExpiresAt: null,
+      },
+    });
+    await notify(
+      tx,
+      app.userId,
+      "APPLICATION_RESTORED",
+      { eventTitle: event.title },
+      event.id,
+    );
+    await promoteNext(tx, event, now);
+  });
+}
+
 export async function eventIdOfApplication(
   applicationId: string,
 ): Promise<string | null> {

@@ -11,6 +11,7 @@ import {
   approveAction,
   rejectAction,
   removeAction,
+  restoreAction,
 } from "@/server/applications/actions";
 import { markAttendanceAction } from "@/server/attendance/actions";
 import type { ManageRow, ManageView } from "@/server/events/manage";
@@ -204,6 +205,23 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
                   Прибрати з черги
                 </button>
               ) : null}
+              {active && tab === "rejected" && !view.isStarted ? (
+                <button
+                  type="button"
+                  className={smallSecondary}
+                  disabled={pending}
+                  onClick={() =>
+                    run(
+                      () => restoreAction({ applicationId: r.applicationId }),
+                      view.event.confirmationMode === "MANUAL"
+                        ? "Заявку повернуто до вкладки «Заявки»"
+                        : "Людину повернуто до події",
+                    )
+                  }
+                >
+                  Повернути
+                </button>
+              ) : null}
               {tab === "attendance" ? (
                 <div
                   className="flex gap-2"
@@ -264,8 +282,9 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
         }}
       >
         <p className="text-ink-muted">
-          Учасник отримає сповіщення й повне повернення коштів. Повторно
-          записатися на цю подію він не зможе.
+          Учасник отримає сповіщення й повне повернення коштів. Сам записатися
+          знову він не зможе, але ви зможете повернути його з вкладки
+          «Відхилені».
         </p>
       </ConfirmDialog>
     </div>

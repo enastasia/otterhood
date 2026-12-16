@@ -9,6 +9,7 @@ export const NOTIFICATION_TYPES = [
   "WAITLIST_JOINED",
   "APPLICATION_ACCEPTED",
   "APPLICATION_REJECTED",
+  "APPLICATION_RESTORED",
   "SEAT_FREED",
   "SEAT_FREED_PENDING",
   "HOLD_EXPIRED",
@@ -66,6 +67,8 @@ export function notificationText(n: { type: string; data: unknown }): string {
         : `Організатор підтвердив вашу заявку на ${title}.`;
     case "APPLICATION_REJECTED":
       return `Організатор не прийняв заявку на ${title}.`;
+    case "APPLICATION_RESTORED":
+      return `Організатор повернув вашу заявку на ${title} — вона знову в силі.`;
     case "SEAT_FREED":
       return `Звільнилося місце на ${title} — воно ваше! Якщо подія платна, оплатіть протягом 30 хвилин.`;
     case "SEAT_FREED_PENDING":
