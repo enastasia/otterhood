@@ -188,10 +188,17 @@ export function CatalogFilters({
         Є вільні місця
       </label>
 
-      {catalogQueryString({ ...filters, sort: undefined, q: undefined }) ? (
+      {catalogQueryString({
+        ...filters,
+        sort: undefined,
+        q: undefined,
+        city: undefined,
+      }) ? (
         <button
           type="button"
-          onClick={() => apply({ sort: filters.sort, q: filters.q })}
+          onClick={() =>
+            apply({ sort: filters.sort, q: filters.q, city: filters.city })
+          }
           className="text-ink-muted cursor-pointer self-start text-sm font-semibold underline"
         >
           Скинути фільтри

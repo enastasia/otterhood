@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CatalogFilters, SortSelect } from "@/components/events/CatalogFilters";
+import { CatalogSearch } from "@/components/events/CatalogSearch";
 import { EventCard } from "@/components/events/EventCard";
 import { EmptyState } from "@/components/states/EmptyState";
 import { pluralUk } from "@/lib/plural";
@@ -38,6 +39,11 @@ export default async function CatalogPage({
         </div>
         <SortSelect filters={filters} />
       </div>
+
+      <CatalogSearch
+        key={`${filters.q ?? ""}|${filters.city ?? ""}`}
+        filters={filters}
+      />
 
       <div className="flex flex-wrap items-start gap-8">
         <CatalogFilters
