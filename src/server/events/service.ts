@@ -333,7 +333,12 @@ function toCard(e: CardRow): EventCard {
 }
 
 export function publicEventWhere(now: Date): Prisma.EventWhereInput {
-  return { status: "ACTIVE", hiddenAt: null, startsAt: { gt: now } };
+  return {
+    status: "ACTIVE",
+    hiddenAt: null,
+    startsAt: { gt: now },
+    organizer: { status: "ACTIVE" },
+  };
 }
 
 export async function listCatalog(
@@ -481,7 +486,9 @@ export async function getEventPage(
     where: { id: eventId },
     include: {
       category: true,
-      organizer: { select: { id: true, firstName: true, lastName: true } },
+      organizer: {
+        select: { id: true, firstName: true, lastName: true, status: true },
+      },
       community: { select: { id: true, name: true } },
       series: {
         select: {
@@ -501,15 +508,21 @@ export async function getEventPage(
   if (!e || (e.hiddenAt && !isOrganizer && !isAdmin)) {
     throw new DomainError("NOT_FOUND");
   }
+  const myApplication = viewer
+    ? await myApplicationFor(e, viewer.id)
+    : undefined;
+  const closedWithOrganizer =
+    e.organizer.status === "BLOCKED" &&
+    (e.status === "CANCELLED" || e.startsAt > now);
+  if (closedWithOrganizer && !isAdmin && !myApplication) {
+    throw new DomainError("NOT_FOUND");
+  }
   const [taken, waitlistCount] = await Promise.all([
     prisma.application.count({
       where: { eventId, status: { in: TAKEN } },
     }),
     prisma.application.count({ where: { eventId, status: "WAITLISTED" } }),
   ]);
-  const myApplication = viewer
-    ? await myApplicationFor(e, viewer.id)
-    : undefined;
   const fields = parseCategoryFields(e.category.fields);
   const values = (e.categoryFields ?? {}) as Record<string, string | number>;
   const canSeeLink = isOrganizer || myApplication?.status === "ACCEPTED";
@@ -544,7 +557,11 @@ export async function getEventPage(
     categoryFields: fields
       .filter((f) => values[f.key] !== undefined)
       .map((f) => ({ label: f.label, value: values[f.key] })),
-    organizer: e.organizer,
+    organizer: {
+      id: e.organizer.id,
+      firstName: e.organizer.firstName,
+      lastName: e.organizer.lastName,
+    },
     community: e.community,
     series: e.series
       ? {

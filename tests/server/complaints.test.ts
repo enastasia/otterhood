@@ -9,7 +9,7 @@ import {
   listComplaints,
 } from "@/server/complaints/service";
 import { prisma } from "@/server/db";
-import { listCatalog } from "@/server/events/service";
+import { getEventPage, listCatalog } from "@/server/events/service";
 import { makeEvent, makeUser } from "./helpers";
 
 const DAY = 86_400_000;
@@ -164,6 +164,28 @@ describe("complaints", () => {
         })
       ).status,
     ).toBe("ACCEPTED");
+  });
+
+  it("events of a blocked organizer: planned ones close, past ones stay", async () => {
+    const bad = await makeUser();
+    const planned = await makeEvent(bad);
+    const past = await makeEvent(bad, {
+      startsAt: new Date(Date.now() - DAY),
+    });
+    const fan = await makeUser();
+    await join(fan, planned.id);
+    const admin = await makeAdmin();
+    await blockUser(admin, (await eventComplaint(planned.id)).id);
+
+    await expect(getEventPage(planned.id, null)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(
+      getEventPage(planned.id, await makeUser()),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect((await getEventPage(planned.id, fan)).status).toBe("CANCELLED");
+    expect((await getEventPage(planned.id, admin)).id).toBe(planned.id);
+    expect((await getEventPage(past.id, null)).id).toBe(past.id);
   });
 
   it("each action writes AdminAction", async () => {
