@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { CoverPicker, uploadCover } from "@/components/ui/CoverPicker";
+import { DateInput, TimeInput } from "@/components/ui/date-time";
 import { FormAlert, inputClass } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { categoryBg } from "@/lib/category-colors";
@@ -239,35 +240,29 @@ export function EventForm({
           <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
             <label className={label}>
               Дата
-              <input
-                type="date"
-                className={inputClass}
+              <DateInput
                 required
                 disabled={dateLocked}
                 value={v.date}
-                onChange={(e) => set("date", e.target.value)}
+                onChange={(x) => set("date", x)}
               />
             </label>
             <label className={label}>
               Початок
-              <input
-                type="time"
-                className={inputClass}
+              <TimeInput
                 required
                 disabled={dateLocked}
                 value={v.startTime}
-                onChange={(e) => set("startTime", e.target.value)}
+                onChange={(x) => set("startTime", x)}
               />
             </label>
             <label className={label}>
               <span>
                 Кінець <Hint>необовʼязково</Hint>
               </span>
-              <input
-                type="time"
-                className={inputClass}
+              <TimeInput
                 value={v.endTime}
-                onChange={(e) => set("endTime", e.target.value)}
+                onChange={(x) => set("endTime", x)}
               />
             </label>
           </div>

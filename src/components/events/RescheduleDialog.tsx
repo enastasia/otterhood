@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { DateInput, TimeInput } from "@/components/ui/date-time";
 import { Dialog, dialogBtn } from "@/components/ui/dialog";
-import { FormAlert, inputClass } from "@/components/ui/field";
+import { FormAlert } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { rescheduleEventAction } from "@/server/events/actions";
 
@@ -68,21 +69,11 @@ export function RescheduleDialog({
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1.5 font-semibold">
             Нова дата
-            <input
-              type="date"
-              className={inputClass}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <DateInput value={date} onChange={setDate} required />
           </label>
           <label className="flex flex-col gap-1.5 font-semibold">
             Час
-            <input
-              type="time"
-              className={inputClass}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
+            <TimeInput value={time} onChange={setTime} required />
           </label>
         </div>
         <div className="flex justify-end gap-2">

@@ -14,9 +14,12 @@ async function loginAs(browser: Browser, email: string): Promise<Page> {
 }
 
 function kyivDate(days: number): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(
-    new Date(Date.now() + days * 86_400_000),
-  );
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone: "Europe/Kyiv",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(Date.now() + days * 86_400_000));
 }
 
 test("demo: create → join → waitlist → seat moves on → attendance", async ({
