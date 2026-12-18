@@ -10,6 +10,7 @@ import {
   blockUserAction,
   dismissComplaintAction,
   hideEventAction,
+  unblockUserAction,
 } from "@/server/complaints/actions";
 import type { ActionResult } from "@/server/action";
 import { BlockUserDialog } from "./BlockUserDialog";
@@ -25,9 +26,10 @@ export type ComplaintCardData = {
   isOpen: boolean;
   resolution: string | null;
   blockTarget: { name: string; futureEvents: number } | null;
+  unblockTarget: { id: string; name: string } | null;
 };
 
-type Pending = "hide" | "block" | null;
+type Pending = "hide" | "block" | "unblock" | null;
 
 export function ComplaintCard({ c }: { c: ComplaintCardData }) {
   const router = useRouter();
@@ -35,13 +37,11 @@ export function ComplaintCard({ c }: { c: ComplaintCardData }) {
   const [dialog, setDialog] = useState<Pending>(null);
   const [pending, startTransition] = useTransition();
   const isEvent = c.targetType === "EVENT";
+  const { unblockTarget } = c;
 
-  const run = (
-    fn: (i: { complaintId: string }) => Promise<ActionResult<null>>,
-    done: string,
-  ) =>
+  const perform = (fn: () => Promise<ActionResult<null>>, done: string) =>
     startTransition(async () => {
-      const res = await fn({ complaintId: c.id });
+      const res = await fn();
       if (!res.ok) {
         toast("error", res.error);
         return;
@@ -50,6 +50,10 @@ export function ComplaintCard({ c }: { c: ComplaintCardData }) {
       toast("done", done);
       router.refresh();
     });
+  const run = (
+    fn: (i: { complaintId: string }) => Promise<ActionResult<null>>,
+    done: string,
+  ) => perform(() => fn({ complaintId: c.id }), done);
 
   return (
     <article className="bg-surface border-line flex flex-col gap-3 rounded-3xl border p-6">
@@ -107,6 +111,15 @@ export function ComplaintCard({ c }: { c: ComplaintCardData }) {
           {c.resolution}
         </p>
       )}
+      {!c.isOpen && unblockTarget ? (
+        <button
+          type="button"
+          className={cn(dialogBtn.secondary, "self-start")}
+          onClick={() => setDialog("unblock")}
+        >
+          Розблокувати {unblockTarget.name}
+        </button>
+      ) : null}
 
       <ConfirmDialog
         open={dialog === "hide"}
@@ -126,6 +139,28 @@ export function ComplaintCard({ c }: { c: ComplaintCardData }) {
           сповіщення, сплачені кошти повернуться.
         </p>
       </ConfirmDialog>
+      {unblockTarget ? (
+        <ConfirmDialog
+          open={dialog === "unblock"}
+          onClose={() => setDialog(null)}
+          kicker="Адміністрування"
+          title={`Розблокувати користувача «${unblockTarget.name}»?`}
+          cancelLabel="Назад"
+          confirmLabel="Розблокувати"
+          pending={pending}
+          onConfirm={() =>
+            perform(
+              () => unblockUserAction({ userId: unblockTarget.id }),
+              "Користувача розблоковано",
+            )
+          }
+        >
+          <p className="text-ink-muted">
+            Він знову зможе увійти, створювати події та записуватися. Події й
+            заявки, скасовані під час блокування, не відновляться.
+          </p>
+        </ConfirmDialog>
+      ) : null}
       {c.blockTarget ? (
         <BlockUserDialog
           open={dialog === "block"}

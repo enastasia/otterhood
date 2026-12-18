@@ -1,0 +1,1 @@
+ALTER TYPE "AdminActionType" ADD VALUE 'UNBLOCK_USER';

@@ -10,6 +10,7 @@ import {
   createComplaint,
   dismissComplaint,
   hideEvent,
+  unblockUser,
 } from "./service";
 
 export async function createComplaintAction(
@@ -44,6 +45,21 @@ export async function hideEventAction(input: { complaintId: string }) {
 
 export async function blockUserAction(input: { complaintId: string }) {
   return adminAction(blockUser)(input);
+}
+
+export async function unblockUserAction(input: {
+  userId: string;
+}): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    const admin = await requireAdmin();
+    if (typeof input?.userId !== "string" || !input.userId) {
+      throw new DomainError("VALIDATION");
+    }
+    await unblockUser(admin, input.userId);
+    revalidatePath("/admin");
+    revalidatePath("/events");
+    return null;
+  });
 }
 
 export async function dismissComplaintAction(input: { complaintId: string }) {

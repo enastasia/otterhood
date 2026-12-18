@@ -53,6 +53,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     isOpen: r.status === "OPEN",
     resolution: r.resolution,
     blockTarget: r.blockTarget,
+    unblockTarget: r.unblockTarget,
   }));
 
   return (

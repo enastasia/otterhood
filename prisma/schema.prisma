@@ -83,6 +83,7 @@ enum ComplaintStatus {
 enum AdminActionType {
   HIDE_EVENT
   BLOCK_USER
+  UNBLOCK_USER
   DISMISS_COMPLAINT
 }
 

@@ -215,6 +215,29 @@ export async function blockUser(
   });
 }
 
+export async function unblockUser(
+  admin: CurrentUser,
+  userId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  assertAdmin(admin);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.user.updateMany({
+      where: { id: userId, status: "BLOCKED" },
+      data: { status: "ACTIVE" },
+    });
+    if (count === 0) throw new DomainError("INVALID_STATE");
+    await tx.adminAction.create({
+      data: {
+        adminId: admin.id,
+        action: "UNBLOCK_USER",
+        userId,
+        createdAt: now,
+      },
+    });
+  });
+}
+
 export async function dismissComplaint(
   admin: CurrentUser,
   complaintId: string,
@@ -246,6 +269,7 @@ export type ComplaintRow = {
   status: ComplaintStatusFilter;
   resolution: string | null;
   blockTarget: { name: string; futureEvents: number } | null;
+  unblockTarget: { id: string; name: string } | null;
 };
 
 const short = (u: { firstName: string; lastName: string }) =>
@@ -309,6 +333,10 @@ export async function listComplaints(
         person && person.status === "ACTIVE"
           ? { name: short(person), futureEvents: future(person.id) }
           : null,
+      unblockTarget:
+        person && person.status === "BLOCKED"
+          ? { id: person.id, name: short(person) }
+          : null,
     };
   });
 }
@@ -352,7 +380,9 @@ export async function listAdminActions(
         ? `Приховано подію ${about}`
         : r.action === "BLOCK_USER"
           ? `Заблоковано ${person ? short(person) : "користувача"}`
-          : `Відхилено скаргу на ${about}`;
+          : r.action === "UNBLOCK_USER"
+            ? `Розблоковано ${person ? short(person) : "користувача"}`
+            : `Відхилено скаргу на ${about}`;
     return { id: r.id, action: r.action, text, createdAt: r.createdAt };
   });
 }

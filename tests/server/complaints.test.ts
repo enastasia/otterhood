@@ -7,6 +7,7 @@ import {
   hideEvent,
   listAdminActions,
   listComplaints,
+  unblockUser,
 } from "@/server/complaints/service";
 import { prisma } from "@/server/db";
 import { getEventPage, listCatalog } from "@/server/events/service";
@@ -186,6 +187,32 @@ describe("complaints", () => {
     expect((await getEventPage(planned.id, fan)).status).toBe("CANCELLED");
     expect((await getEventPage(planned.id, admin)).id).toBe(planned.id);
     expect((await getEventPage(past.id, null)).id).toBe(past.id);
+  });
+
+  it("unblockUser gives access back once and is logged", async () => {
+    const bad = await makeUser();
+    const event = await makeEvent(bad);
+    const admin = await makeAdmin();
+    await blockUser(admin, (await eventComplaint(event.id)).id);
+    const [row] = await listComplaints(admin, "RESOLVED");
+    expect(row.unblockTarget?.id).toBe(bad.id);
+
+    await expect(unblockUser(bad, bad.id)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await unblockUser(admin, bad.id);
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: bad.id } })).status,
+    ).toBe("ACTIVE");
+    expect((await listComplaints(admin, "RESOLVED"))[0].unblockTarget).toBe(
+      null,
+    );
+    expect((await listAdminActions(admin)).map((l) => l.action)).toContain(
+      "UNBLOCK_USER",
+    );
+    await expect(unblockUser(admin, bad.id)).rejects.toMatchObject({
+      code: "INVALID_STATE",
+    });
   });
 
   it("each action writes AdminAction", async () => {
