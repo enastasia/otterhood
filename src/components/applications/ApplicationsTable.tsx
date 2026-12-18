@@ -26,6 +26,31 @@ const ghost =
   "text-ink-muted min-h-11 cursor-pointer px-3 py-2.5 font-semibold hover:text-danger disabled:opacity-60";
 const chip = "rounded-full px-2.5 py-0.5 text-xs font-bold";
 
+const CAN_RETURN = "Передумаєте — повернете з вкладки «Відхилені».";
+const ASK = {
+  reject: {
+    title: (name: string) => `Відхилити заявку: ${name}?`,
+    text: `Людина отримає сповіщення про відмову. ${CAN_RETURN}`,
+    confirm: "Відхилити",
+    done: "Заявку відхилено",
+    action: rejectAction,
+  },
+  unqueue: {
+    title: (name: string) => `Прибрати ${name} з черги?`,
+    text: `Людина отримає сповіщення й втратить місце в черзі. ${CAN_RETURN}`,
+    confirm: "Прибрати",
+    done: "Прибрано з черги",
+    action: rejectAction,
+  },
+  remove: {
+    title: (name: string) => `Видалити ${name} з події?`,
+    text: `Учасник отримає сповіщення й повне повернення коштів. Сам записатися знову він не зможе. ${CAN_RETURN}`,
+    confirm: "Видалити",
+    done: "Учасника видалено",
+    action: removeAction,
+  },
+};
+
 function contacts(r: ManageRow) {
   return [r.phone, r.telegram, r.email].filter(Boolean).join(" · ");
 }
@@ -37,7 +62,10 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
   const [tab, setTab] = useState<Tab>(
     view.counts.pending > 0 ? "pending" : "participants",
   );
-  const [removing, setRemoving] = useState<ManageRow | null>(null);
+  const [asking, setAsking] = useState<{
+    kind: keyof typeof ASK;
+    row: ManageRow;
+  } | null>(null);
   const active = view.event.status === "ACTIVE";
 
   const run = (
@@ -169,12 +197,7 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
                     type="button"
                     className={smallSecondary}
                     disabled={pending}
-                    onClick={() =>
-                      run(
-                        () => rejectAction({ applicationId: r.applicationId }),
-                        "Заявку відхилено",
-                      )
-                    }
+                    onClick={() => setAsking({ kind: "reject", row: r })}
                   >
                     Відхилити
                   </button>
@@ -185,7 +208,7 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
                   type="button"
                   className={ghost}
                   disabled={pending}
-                  onClick={() => setRemoving(r)}
+                  onClick={() => setAsking({ kind: "remove", row: r })}
                 >
                   Видалити з події
                 </button>
@@ -195,12 +218,7 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
                   type="button"
                   className={ghost}
                   disabled={pending}
-                  onClick={() =>
-                    run(
-                      () => rejectAction({ applicationId: r.applicationId }),
-                      "Прибрано з черги",
-                    )
-                  }
+                  onClick={() => setAsking({ kind: "unqueue", row: r })}
                 >
                   Прибрати з черги
                 </button>
@@ -262,30 +280,25 @@ export function ApplicationsTable({ view }: { view: ManageView }) {
       )}
 
       <ConfirmDialog
-        open={removing !== null}
-        onClose={() => setRemoving(null)}
+        open={asking !== null}
+        onClose={() => setAsking(null)}
         kicker="Організатор · кабінет події"
-        title={`Видалити ${removing?.name ?? ""} з події?`}
+        title={asking ? ASK[asking.kind].title(asking.row.name) : ""}
         cancelLabel="Назад"
-        confirmLabel="Видалити"
+        confirmLabel={asking ? ASK[asking.kind].confirm : ""}
         tone="danger"
         pending={pending}
         onConfirm={() => {
-          const r = removing;
-          setRemoving(null);
-          if (r) {
-            run(
-              () => removeAction({ applicationId: r.applicationId }),
-              "Учасника видалено",
-            );
-          }
+          if (!asking) return;
+          const { kind, row } = asking;
+          setAsking(null);
+          run(
+            () => ASK[kind].action({ applicationId: row.applicationId }),
+            ASK[kind].done,
+          );
         }}
       >
-        <p className="text-ink-muted">
-          Учасник отримає сповіщення й повне повернення коштів. Сам записатися
-          знову він не зможе, але ви зможете повернути його з вкладки
-          «Відхилені».
-        </p>
+        <p className="text-ink-muted">{asking ? ASK[asking.kind].text : ""}</p>
       </ConfirmDialog>
     </div>
   );

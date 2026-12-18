@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { formatCardDate } from "@/lib/dates";
 import { reconfirmAction } from "@/server/applications/actions";
@@ -18,6 +19,7 @@ export function ReconfirmBanner({
   const router = useRouter();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
+  const [declining, setDeclining] = useState(false);
 
   const answer = (going: boolean) =>
     startTransition(async () => {
@@ -49,7 +51,7 @@ export function ReconfirmBanner({
         <button
           type="button"
           disabled={pending}
-          onClick={() => answer(false)}
+          onClick={() => setDeclining(true)}
           className="border-line bg-surface min-h-12 cursor-pointer rounded-xl border-[1.5px] px-[18px] font-semibold disabled:opacity-60"
         >
           Не зможу
@@ -63,6 +65,23 @@ export function ReconfirmBanner({
           Я йду
         </button>
       </div>
+      <ConfirmDialog
+        open={declining}
+        onClose={() => setDeclining(false)}
+        title="Скасувати участь?"
+        cancelLabel="Назад"
+        confirmLabel="Скасувати участь"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => {
+          setDeclining(false);
+          answer(false);
+        }}
+      >
+        <p className="text-ink-muted">
+          Місце перейде наступному в черзі, а сплачені кошти повернуться.
+        </p>
+      </ConfirmDialog>
     </section>
   );
 }

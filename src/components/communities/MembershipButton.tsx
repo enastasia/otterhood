@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import {
   joinCommunityAction,
@@ -23,6 +24,7 @@ export function MembershipButton({
   const router = useRouter();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
+  const [leaving, setLeaving] = useState(false);
   const primary =
     "bg-primary text-on-primary flex min-h-[52px] cursor-pointer items-center justify-center rounded-2xl px-7 py-3.5 text-[17px] font-bold disabled:opacity-60";
 
@@ -69,11 +71,28 @@ export function MembershipButton({
       <button
         type="button"
         disabled={pending}
-        onClick={() => run(false)}
+        onClick={() => setLeaving(true)}
         className="text-ink-muted min-h-11 cursor-pointer font-semibold"
       >
         Вийти зі спільноти
       </button>
+      <ConfirmDialog
+        open={leaving}
+        onClose={() => setLeaving(false)}
+        title="Вийти зі спільноти?"
+        cancelLabel="Залишитися"
+        confirmLabel="Вийти"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => {
+          setLeaving(false);
+          run(false);
+        }}
+      >
+        <p className="text-ink-muted">
+          Ви зникнете зі списку учасників. Записи на події залишаться.
+        </p>
+      </ConfirmDialog>
     </div>
   ) : (
     <button

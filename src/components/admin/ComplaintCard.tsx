@@ -29,7 +29,7 @@ export type ComplaintCardData = {
   unblockTarget: { id: string; name: string } | null;
 };
 
-type Pending = "hide" | "block" | "unblock" | null;
+type Pending = "hide" | "block" | "unblock" | "dismiss" | null;
 
 export function ComplaintCard({ c }: { c: ComplaintCardData }) {
   const router = useRouter();
@@ -101,7 +101,7 @@ export function ComplaintCard({ c }: { c: ComplaintCardData }) {
             type="button"
             className={dialogBtn.secondary}
             disabled={pending}
-            onClick={() => run(dismissComplaintAction, "Скаргу відхилено")}
+            onClick={() => setDialog("dismiss")}
           >
             Відхилити скаргу
           </button>
@@ -137,6 +137,21 @@ export function ComplaintCard({ c }: { c: ComplaintCardData }) {
         <p className="text-ink-muted">
           Подію буде скасовано й прибрано з каталогу. Учасники отримають
           сповіщення, сплачені кошти повернуться.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog === "dismiss"}
+        onClose={() => setDialog(null)}
+        kicker="Адміністрування"
+        title="Відхилити скаргу?"
+        cancelLabel="Назад"
+        confirmLabel="Відхилити"
+        tone="danger"
+        pending={pending}
+        onConfirm={() => run(dismissComplaintAction, "Скаргу відхилено")}
+      >
+        <p className="text-ink-muted">
+          Скаргу буде закрито без наслідків. Відкрити її знову не можна.
         </p>
       </ConfirmDialog>
       {unblockTarget ? (
