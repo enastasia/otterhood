@@ -116,17 +116,23 @@ export function unreadCount(user: CurrentUser): Promise<number> {
   });
 }
 
-export async function markAllRead(
+export async function markRead(
   user: CurrentUser,
-  upTo?: Date,
+  notificationId: string,
   now: Date = new Date(),
 ): Promise<void> {
   await prisma.notification.updateMany({
-    where: {
-      userId: user.id,
-      readAt: null,
-      ...(upTo ? { createdAt: { lte: upTo } } : {}),
-    },
+    where: { id: notificationId, userId: user.id, readAt: null },
+    data: { readAt: now },
+  });
+}
+
+export async function markAllRead(
+  user: CurrentUser,
+  now: Date = new Date(),
+): Promise<void> {
+  await prisma.notification.updateMany({
+    where: { userId: user.id, readAt: null },
     data: { readAt: now },
   });
 }

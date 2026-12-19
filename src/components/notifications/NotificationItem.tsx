@@ -1,6 +1,11 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { formatKyiv } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { markReadAction } from "@/server/notifications/actions";
 import type { NotificationView } from "@/server/notifications/service";
 
 const ICONS: Record<string, string> = {
@@ -20,6 +25,11 @@ const FOR_ORGANIZER = new Set([
 const CHECK = "M20 6L9 17l-5-5";
 
 export function NotificationItem({ n }: { n: NotificationView }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const markRead = async () => {
+    if (!n.read) await markReadAction({ notificationId: n.id });
+  };
   const body = (
     <>
       <span
@@ -58,12 +68,45 @@ export function NotificationItem({ n }: { n: NotificationView }) {
   );
   const cls =
     "border-line flex items-center gap-4 border-b px-6 py-4 last:border-b-0";
-  if (!n.eventId) return <div className={cls}>{body}</div>;
+  if (!n.eventId) {
+    return (
+      <button
+        type="button"
+        disabled={n.read || pending}
+        onClick={() => startTransition(markRead)}
+        className={cn(cls, "w-full text-left", !n.read && "cursor-pointer")}
+      >
+        {body}
+      </button>
+    );
+  }
   const href = FOR_ORGANIZER.has(n.type)
     ? `/events/${n.eventId}/manage`
     : `/events/${n.eventId}`;
   return (
-    <Link href={href} className={cn(cls, "hover:bg-bg")}>
+    <Link
+      href={href}
+      aria-busy={pending}
+      onAuxClick={(e) => {
+        if (e.button === 1) void markRead();
+      }}
+      onClick={(e) => {
+        if (n.read) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          void markRead();
+          return;
+        }
+        e.preventDefault();
+        startTransition(async () => {
+          try {
+            await markRead();
+          } finally {
+            router.push(href);
+          }
+        });
+      }}
+      className={cn(cls, "hover:bg-bg")}
+    >
       {body}
     </Link>
   );

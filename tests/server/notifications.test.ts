@@ -3,6 +3,7 @@ import { prisma } from "@/server/db";
 import {
   listNotifications,
   markAllRead,
+  markRead,
   notificationText,
   NOTIFICATION_TYPES,
   unreadCount,
@@ -31,15 +32,19 @@ describe("notifications", () => {
     expect(await unreadCount(other)).toBe(1);
   });
 
-  it("markAllRead with a limit leaves newer notifications unread", async () => {
+  it("markRead touches only the opened notification and only its owner", async () => {
     const me = await makeUser();
-    const seen = new Date(Date.now() - 60_000);
-    for (const createdAt of [seen, new Date()]) {
-      await prisma.notification.create({
-        data: { userId: me.id, type: "SEAT_FREED", createdAt },
+    const create = () =>
+      prisma.notification.create({
+        data: { userId: me.id, type: "SEAT_FREED" },
       });
-    }
-    await markAllRead(me, seen);
+    const opened = await create();
+    await create();
+    await listNotifications(me);
+    expect(await unreadCount(me)).toBe(2);
+    await markRead(await makeUser(), opened.id);
+    expect(await unreadCount(me)).toBe(2);
+    await markRead(me, opened.id);
     expect(await unreadCount(me)).toBe(1);
   });
 
