@@ -54,6 +54,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     resolution: r.resolution,
     blockTarget: r.blockTarget,
     unblockTarget: r.unblockTarget,
+    unblockedWhen: r.unblockedAt ? when(r.unblockedAt) : null,
   }));
 
   return (

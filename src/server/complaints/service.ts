@@ -23,6 +23,7 @@ const ACTIVE_APPS: ApplicationStatus[] = [
 ];
 
 export const HIDE_REASON = "Подію приховано адміністрацією Otterhood";
+const BLOCK_RESOLUTION = "Користувача заблоковано";
 export const BLOCK_REASON = "Організатора заблоковано адміністрацією Otterhood";
 
 function assertAdmin(user: CurrentUser) {
@@ -208,7 +209,7 @@ export async function blockUser(
       admin,
       complaintId,
       "BLOCK_USER",
-      "Користувача заблоковано",
+      BLOCK_RESOLUTION,
       { userId },
       now,
     );
@@ -270,6 +271,7 @@ export type ComplaintRow = {
   resolution: string | null;
   blockTarget: { name: string; futureEvents: number } | null;
   unblockTarget: { id: string; name: string } | null;
+  unblockedAt: Date | null;
 };
 
 const short = (u: { firstName: string; lastName: string }) =>
@@ -311,6 +313,14 @@ export async function listComplaints(
     },
     _count: { _all: true },
   });
+  const unblocks = await prisma.adminAction.findMany({
+    where: { action: "UNBLOCK_USER", userId: { in: targetIds } },
+    orderBy: { createdAt: "asc" },
+    select: { userId: true, createdAt: true },
+  });
+  const unblockedAfter = (userId: string, blockedAt: Date) =>
+    unblocks.find((u) => u.userId === userId && u.createdAt >= blockedAt)
+      ?.createdAt ?? null;
   const future = (id: string) =>
     counts.find((c) => c.organizerId === id)?._count._all ?? 0;
 
@@ -336,6 +346,10 @@ export async function listComplaints(
       unblockTarget:
         person && person.status === "BLOCKED"
           ? { id: person.id, name: short(person) }
+          : null,
+      unblockedAt:
+        person && r.resolvedAt && r.resolution === BLOCK_RESOLUTION
+          ? unblockedAfter(person.id, r.resolvedAt)
           : null,
     };
   });

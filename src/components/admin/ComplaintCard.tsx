@@ -27,6 +27,7 @@ export type ComplaintCardData = {
   resolution: string | null;
   blockTarget: { name: string; futureEvents: number } | null;
   unblockTarget: { id: string; name: string } | null;
+  unblockedWhen: string | null;
 };
 
 type Pending = "hide" | "block" | "unblock" | "dismiss" | null;
@@ -108,7 +109,9 @@ export function ComplaintCard({ c }: { c: ComplaintCardData }) {
         </div>
       ) : (
         <p className="bg-bg rounded-xl px-4 py-3 font-semibold">
-          {c.resolution}
+          {c.unblockedWhen
+            ? `Користувача було заблоковано. Розблоковано ${c.unblockedWhen}`
+            : c.resolution}
         </p>
       )}
       {!c.isOpen && unblockTarget ? (

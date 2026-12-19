@@ -196,6 +196,7 @@ describe("complaints", () => {
     await blockUser(admin, (await eventComplaint(event.id)).id);
     const [row] = await listComplaints(admin, "RESOLVED");
     expect(row.unblockTarget?.id).toBe(bad.id);
+    expect(row.unblockedAt).toBeNull();
 
     await expect(unblockUser(bad, bad.id)).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -204,9 +205,9 @@ describe("complaints", () => {
     expect(
       (await prisma.user.findUniqueOrThrow({ where: { id: bad.id } })).status,
     ).toBe("ACTIVE");
-    expect((await listComplaints(admin, "RESOLVED"))[0].unblockTarget).toBe(
-      null,
-    );
+    const [after] = await listComplaints(admin, "RESOLVED");
+    expect(after.unblockTarget).toBeNull();
+    expect(after.unblockedAt).toBeInstanceOf(Date);
     expect((await listAdminActions(admin)).map((l) => l.action)).toContain(
       "UNBLOCK_USER",
     );
