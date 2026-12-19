@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { signOutAndRedirect } from "@/server/users/actions";
+import { SignOutButton } from "./SignOutButton";
 
 const item = "rounded-[14px] px-4 py-3 font-semibold";
 
@@ -40,14 +40,9 @@ export function CabinetNav({
           ) : null}
         </Link>
       ))}
-      <form action={signOutAndRedirect}>
-        <button
-          type="submit"
-          className={cn(item, "text-ink-muted w-full cursor-pointer text-left")}
-        >
-          Вийти
-        </button>
-      </form>
+      <SignOutButton
+        className={cn(item, "text-ink-muted w-full cursor-pointer text-left")}
+      />
     </nav>
   );
 }
