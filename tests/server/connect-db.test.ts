@@ -11,6 +11,8 @@ const ENV = [
 const DIRECT =
   "postgresql://owner:pa$$word@ep-x-1.c-2.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
 const POOLED = DIRECT.replace("ep-x-1.", "ep-x-1-pooler.");
+const SAFE_DIRECT = DIRECT.replace("sslmode=require", "sslmode=verify-full");
+const SAFE_POOLED = POOLED.replace("sslmode=require", "sslmode=verify-full");
 
 describe("connect-db", () => {
   it.each([
@@ -21,8 +23,8 @@ describe("connect-db", () => {
   ])("%s → both addresses, local ones kept as comments", (_name, clip) => {
     const { text, host } = applyConnection(ENV, clip);
     const lines = text.split(/\r?\n/);
-    expect(lines).toContain(`DATABASE_URL="${POOLED}"`);
-    expect(lines).toContain(`DIRECT_URL="${DIRECT}"`);
+    expect(lines).toContain(`DATABASE_URL="${SAFE_POOLED}"`);
+    expect(lines).toContain(`DIRECT_URL="${SAFE_DIRECT}"`);
     expect(lines).toContain('BETTER_AUTH_SECRET="keep-me"');
     expect(
       lines.filter((l: string) => /^#\s*D\w+_URL=.*localhost/.test(l)),
@@ -36,6 +38,13 @@ describe("connect-db", () => {
   it("running it twice changes nothing the second time", () => {
     const once = applyConnection(ENV, POOLED).text;
     expect(applyConnection(once, DIRECT).text).toBe(once);
+  });
+
+  it("adds sslmode=verify-full when the string has none", () => {
+    const bare =
+      "postgresql://owner:secret@ep-x-1.c-2.eu-central-1.aws.neon.tech/neondb";
+    const lines = applyConnection(ENV, bare).text.split(/\r?\n/);
+    expect(lines).toContain(`DIRECT_URL="${bare}?sslmode=verify-full"`);
   });
 
   it("refuses anything that is not a full Neon string", () => {

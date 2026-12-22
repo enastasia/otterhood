@@ -17,8 +17,11 @@ export function applyConnection(envText, clipboard) {
       "У рядку немає справжнього пароля. Натисніть у Neon «Show password» або кнопку копіювання.",
     );
   }
+  const secured = /[?&]sslmode=/.test(found)
+    ? found.replace(/([?&]sslmode=)[^&#]*/, "$1verify-full")
+    : `${found}${found.includes("?") ? "&" : "?"}sslmode=verify-full`;
   const host = url.hostname.replace("-pooler.", ".");
-  const withHost = (h) => found.replace(`@${url.host}`, () => `@${h}`);
+  const withHost = (h) => secured.replace(`@${url.host}`, () => `@${h}`);
   const next = {
     DATABASE_URL: withHost(host.replace(".", "-pooler.")),
     DIRECT_URL: withHost(host),
