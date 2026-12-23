@@ -32,7 +32,13 @@ const EventBase = z.object({
   address: optionalText(200),
   onlineUrl: z.preprocess(
     blankToUndefined,
-    z.url("Некоректне посилання").optional(),
+    z
+      .url({
+        protocol: /^https?$/,
+        hostname: z.regexes.domain,
+        error: "Посилання має починатися з http:// або https://",
+      })
+      .optional(),
   ),
   capacity: z.coerce
     .number()
